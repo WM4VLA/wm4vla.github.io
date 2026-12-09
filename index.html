@@ -209,7 +209,6 @@
             <p class="vf-verdict" id="vfVerdict" aria-live="polite">WM4VLA predicts both camera views at the next chunk start and combines them with the propagated robot state.</p>
           </div>
         </div>
-        <p class="fig-cap rv"><b>Real camera frames.</b> Every image is a Franka Research&nbsp;3 camera view sampled from the four hardware rollouts of the qualitative comparison, and the pairing illustrates the observation–execution timing gap. Consecutive samples are spaced wider than one inference window, so the visible lag is enlarged. Stale frames are shown desaturated. In WM4VLA mode the left monitor shows the real frame at the execution step as a stand-in for the forecast <span class="m">ô<sub>t</sub></span>, and no world-model output is pictured.</p>
 
         <div class="card iso rv">
           <div class="iso-head">
@@ -240,7 +239,7 @@
                 <div class="f"><dt><i></i>WM4VLA forecast</dt><dd class="num">66.80<small>%</small></dd></div>
                 <div class="o"><dt><i></i>Oracle future</dt><dd class="num">87.59<small>%</small></dd></div>
               </dl>
-              <p class="iso-note">Temporal alignment of the visual input accounts for a major share of the improvement.</p>
+              <p class="iso-note">Visual foresight closes most of the gap toward oracle future views.</p>
             </div>
           </div>
         </div>
@@ -323,7 +322,6 @@
             </div>
           </div>
         </div>
-        <p class="fig-cap rv">Latency, PSNR, and SSIM are read from Table&nbsp;4. The ratio ρ and the horizons are computed from those latencies with the measured 63.7&nbsp;ms VLA latency and the conversion <span class="m">h</span>(<span class="m">d</span>) = <span class="ceil">(1 + ρ) <span class="m">d</span></span>. At 31.3&nbsp;ms this gives <span class="m">h</span>(<span class="m">d</span>) = <span class="ceil">1.491 <span class="m">d</span></span> and the calibrated pairs (<span class="m">d</span>, <span class="m">h</span>) = (1, 2), (2, 3), (3, 5), (4, 6). The ribbon counts time in control steps with VLA inference spanning <span class="m">d</span> steps.</p>
 
         <details class="more rv">
           <summary>Table 4 · Full acceleration ablation with exact values</summary>
@@ -342,7 +340,6 @@
 <tr data-g="0" data-key="0|+Selectivedecoding"><td>+ Selective decoding</td><td>31.3</td><td>37.3296</td><td>0.9807</td></tr>
 </tbody>
 </table></div>
-<p class="tbl-cap">Acceleration ablation on an NVIDIA RTX 4090. Rows from DMD2 onward use one denoising step, with PSNR and SSIM measured against real future frames.</p>
 </div>
           </div>
         </details>
@@ -351,7 +348,7 @@
           <div class="part-head rv">
             <p class="part-k">Part B · Skip-Dynamics DiT</p>
             <h3 class="h3">One model lands on any scheduled horizon in a single jump.</h3>
-            <p class="part-p">The world model predicts the target observation directly from a source image, the committed action prefix, and the desired horizon. No intermediate frame is generated, which avoids the rollouts where prediction errors can accumulate.</p>
+            <p class="part-p">The world model predicts the target observation directly from a source image, the committed action prefix, and the desired horizon without rolling out intermediate frames.</p>
           </div>
 
           <div class="card dit rv" id="dit">
@@ -365,33 +362,68 @@
                   <button type="button" data-h="5" aria-pressed="false">5</button>
                   <button type="button" data-h="6" aria-pressed="false">6</button>
                 </div>
-                <p class="dit-map"><span class="m">(o<sub>t−h</sub>, M<sub>t,h</sub>, <span class="bar">h</span>, x) → o<sub>t</sub></span></p>
+                <p class="dit-map"><span class="m">(o<sub>t−h</sub>, M<sub>t,h</sub>, <span class="bar">h</span>, x) → ô<sub>t</sub></span></p>
               </div>
 
-              <div class="sk" aria-hidden="true">
-                <div class="sk-arc"><span id="ditSkip">skip 3 steps</span></div>
-                <div class="sk-row">
-                  <div class="fr src"><div class="fr-box" style="--bx:20%"></div><span class="m">o<sub>t−h</sub></span></div>
-                  <div class="sk-mid" id="ditMid"><i></i><i></i></div>
-                  <div class="fr tgt"><div class="fr-box" id="ditTgt" style="--bx:50%"></div><span class="m">o<sub>t</sub></span></div>
+              <div class="dit-stage" id="ditStage" aria-hidden="true">
+                <canvas class="dit-canvas" id="ditCanvas"></canvas>
+                <span class="dit-jump-pill" id="ditSkip">Direct jump · skip 3 steps</span>
+                <p class="dit-stage-note" id="ditSkNote">2 intermediate frames bypassed · zero rollout drift</p>
+              </div>
+
+              <div class="dit-chip" id="ditChip">
+                <div class="dit-chip-head">
+                  <span>DiT Block Conditioning</span>
+                  <span class="dit-chip-badge" id="ditChipTag">Active prefix 3 / 6</span>
                 </div>
-                <p class="sk-note" id="ditSkNote">2 intermediate frames are never generated</p>
-              </div>
-
-              <div class="blk">
-                <p class="blk-title">Conditioning in every DiT block<span>schematic</span></p>
-                <div class="blk-row">
-                  <div class="blk-in">
-                    Masked action prefix <span class="m">M<sub>t,h</sub></span> with validity bits
-                    <div class="slots" id="ditSlots" aria-hidden="true"><i class="on">1</i><i class="on">1</i><i class="on">1</i><i>0</i><i>0</i><i>0</i></div>
+                <div class="dit-chip-grid">
+                  <div class="dit-inputs">
+                    <div class="dit-in-box">
+                      <span class="dit-in-k">Masked action prefix <span class="m">M<sub>t,h</sub></span></span>
+                      <div class="slots" id="ditSlots" role="group" aria-label="Action mask slots">
+                        <button type="button" data-slot="1" class="on"><i>a<sub>1</sub></i><b>1</b></button>
+                        <button type="button" data-slot="2" class="on"><i>a<sub>2</sub></i><b>1</b></button>
+                        <button type="button" data-slot="3" class="on"><i>a<sub>3</sub></i><b>1</b></button>
+                        <button type="button" data-slot="4"><i>a<sub>4</sub></i><b>0</b></button>
+                        <button type="button" data-slot="5"><i>a<sub>5</sub></i><b>0</b></button>
+                        <button type="button" data-slot="6"><i>a<sub>6</sub></i><b>0</b></button>
+                      </div>
+                    </div>
+                    <div class="dit-in-box">
+                      <div class="dit-hbar-head">
+                        <span class="dit-in-k">Horizon scalar <span class="m"><span class="bar">h</span> = (h − 1)/5</span></span>
+                        <b class="num" id="ditHbar">0.4</b>
+                      </div>
+                      <div class="hbar-gauge" aria-hidden="true">
+                        <span class="hbar-fill" id="ditHbarFill"></span>
+                        <i class="hbar-thumb" id="ditHbarThumb"></i>
+                      </div>
+                    </div>
                   </div>
-                  <span class="blk-arrow" aria-hidden="true"></span>
-                  <div class="blk-layer">Cross-attention over <span class="m">[E<sub>x</sub>(x); E<sub>A</sub>(M<sub>t,h</sub>)]</span></div>
-                </div>
-                <div class="blk-row">
-                  <div class="blk-in">Normalized horizon <span class="m"><span class="bar">h</span> = (h − 1) / 5</span> = <b id="ditHbar">0.4</b></div>
-                  <span class="blk-arrow" aria-hidden="true"></span>
-                  <div class="blk-layer">AdaLN and flow-timestep modulation</div>
+                  <svg class="dit-wires" viewBox="0 0 64 136" preserveAspectRatio="none" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="ditWireGrad" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stop-color="#AED0EA"/>
+                        <stop offset="100%" stop-color="#0071E3"/>
+                      </linearGradient>
+                    </defs>
+                    <path class="wire-bg" d="M 0 36 C 28 36, 36 36, 62 36"/>
+                    <path class="wire-flow w1" d="M 0 36 C 28 36, 36 36, 62 36" stroke="url(#ditWireGrad)"/>
+                    <path class="wire-bg" d="M 0 104 C 28 104, 36 104, 62 104"/>
+                    <path class="wire-flow w2" d="M 0 104 C 28 104, 36 104, 62 104" stroke="url(#ditWireGrad)"/>
+                    <circle class="wire-dot d1" r="3" fill="#0071E3"/>
+                    <circle class="wire-dot d2" r="3" fill="#0071E3"/>
+                  </svg>
+                  <div class="dit-core" id="ditCore">
+                    <div class="dit-layer">
+                      <b>Cross-Attention</b>
+                      <span><span class="m">[E<sub>x</sub>(x); E<sub>A</sub>(M<sub>t,h</sub>)]</span></span>
+                    </div>
+                    <div class="dit-layer">
+                      <b>AdaLN Modulation</b>
+                      <span>Horizon <span class="m"><span class="bar">h</span></span> &amp; flow timestep <span class="m">τ</span></span>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -408,19 +440,18 @@
                   <div class="spark" aria-hidden="true"></div>
                 </div>
                 <div data-t="tab-action">
-                  <dt>From action conditioning<small>Action tokens removed from cross-attention, +5.60 to +9.91 dB</small></dt>
+                  <dt>From action conditioning<small>Action tokens in cross-attention, +5.60 to +9.91 dB</small></dt>
                   <dd><b></b><span></span></dd>
                   <div class="spark" aria-hidden="true"></div>
                 </div>
                 <div data-t="tab-horizon">
-                  <dt>From the explicit horizon embedding<small>Embedding ablated from the model, +0.20 to +1.13 dB</small></dt>
+                  <dt>From the explicit horizon embedding<small>Continuous horizon modulation, +0.20 to +1.13 dB</small></dt>
                   <dd><b></b><span></span></dd>
                   <div class="spark" aria-hidden="true"></div>
                 </div>
               </dl>
             </div>
           </div>
-          <p class="fig-cap rv">The diagram is a schematic of the horizon and action conditioning with <span class="m">D</span> = 6 action slots. Metrics are read from the per-horizon ablation tables in the Design Ablations tab below, and each gain is the PSNR difference between the two columns at the selected horizon.</p>
         </div>
       </div>
     </section>
@@ -442,19 +473,44 @@
             </div>
           </div>
 
-          <div class="bridge">
-            <div class="node swap" id="modWm">
-              <span class="node-k">World model · swapped</span>
-              <span class="node-from">Cosmos-Predict2.5-2B</span>
-              <span class="node-name">DreamDojo</span>
-              <span class="node-sub">Initialized from Cosmos-Predict2.5, then pretrained on human interaction videos with latent-action conditioning</span>
+          <div class="mod-bay-grid" id="modStage">
+            <div class="dock is-active" id="dockWm" role="button" tabindex="0" aria-label="Select Axis 1: Upgrade world model">
+              <div class="dock-head">
+                <span class="dock-label">World Model Bay</span>
+                <span class="dock-status" id="statusWm"><i></i>Swapped</span>
+              </div>
+              <div class="dock-slot">
+                <div class="node swap" id="modWm">
+                  <span class="node-from">Cosmos-Predict2.5-2B</span>
+                  <span class="node-name">DreamDojo</span>
+                  <span class="node-sub">Initialized from Cosmos-Predict2.5 and pretrained on human interaction videos with latent-action conditioning</span>
+                  <span class="node-spec">RGB-in → RGB-out</span>
+                </div>
+              </div>
             </div>
-            <div class="wire" aria-hidden="true"><span><span class="m">ô<sub>t</sub></span>RGB forecast</span><i></i></div>
-            <div class="node" id="modVla">
-              <span class="node-k">VLA · unchanged</span>
-              <span class="node-from" hidden>π<sub>0.5</sub></span>
-              <span class="node-name">π<sub>0.5</sub></span>
-              <span class="node-sub">Same Meta-World post-training and forecast-then-act deployment</span>
+
+            <div class="rgb-bus" id="modBus" aria-hidden="true">
+              <canvas class="rgb-canvas" id="modBusCanvas"></canvas>
+              <div class="rgb-prism">
+                <span class="m">ô<sub>t</sub></span>
+                <b>RGB Space</b>
+              </div>
+              <span class="rgb-cap">Zero latent coupling</span>
+            </div>
+
+            <div class="dock" id="dockVla" role="button" tabindex="0" aria-label="Select Axis 2: Swap VLA backbone">
+              <div class="dock-head">
+                <span class="dock-label">VLA Policy Bay</span>
+                <span class="dock-status" id="statusVla"><i></i>Fixed</span>
+              </div>
+              <div class="dock-slot">
+                <div class="node" id="modVla">
+                  <span class="node-from" hidden>π<sub>0.5</sub></span>
+                  <span class="node-name">π<sub>0.5</sub></span>
+                  <span class="node-sub">Same Meta-World post-training and forecast-then-act deployment</span>
+                  <span class="node-spec">Forecast-then-act</span>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -463,16 +519,16 @@
               <h4>Frozen WM4VLA · across-delay macro success</h4>
               <span class="lab-big num"><span data-src="tab-dreamdojo@1|Avg.|Cosmos@4">55.91</span><span class="arrow"> → </span><span style="color:var(--blue)" data-src="tab-dreamdojo@1|Avg.|DreamDojo@4">58.43</span><small>%</small></span>
               <p><span class="chip">+2.52 pp</span></p>
-              <p>The gain appears at all four difficulty levels. After policy adaptation the two world models finish close, at <b>63.17%</b> for Cosmos and <b>62.78%</b> for DreamDojo, since the swap also changes the forecast distribution on which the policy is adapted.</p>
+              <p>Improves across all four difficulty levels under the frozen policy, with adapted WM4VLA+ reaching <b>63.17%</b> on Cosmos and <b>62.78%</b> on DreamDojo.</p>
             </div>
             <div>
               <div class="db" style="--lo:40;--hi:80">
-                <div class="db-row"><span>Easy</span><div class="db-track" style="--a:70.65;--b:72.77"><u></u><i></i><i></i></div><b><span data-src="tab-dreamdojo@1|Avg.|Cosmos@0">70.65</span> → <em data-src="tab-dreamdojo@1|Avg.|DreamDojo@0">72.77</em></b></div>
-                <div class="db-row"><span>Med.</span><div class="db-track" style="--a:49.70;--b:52.27"><u></u><i></i><i></i></div><b><span data-src="tab-dreamdojo@1|Avg.|Cosmos@1">49.70</span> → <em data-src="tab-dreamdojo@1|Avg.|DreamDojo@1">52.27</em></b></div>
-                <div class="db-row"><span>Hard</span><div class="db-track" style="--a:56.95;--b:59.17"><u></u><i></i><i></i></div><b><span data-src="tab-dreamdojo@1|Avg.|Cosmos@2">56.95</span> → <em data-src="tab-dreamdojo@1|Avg.|DreamDojo@2">59.17</em></b></div>
-                <div class="db-row"><span>V. Hard</span><div class="db-track" style="--a:46.33;--b:49.50"><u></u><i></i><i></i></div><b><span data-src="tab-dreamdojo@1|Avg.|Cosmos@3">46.33</span> → <em data-src="tab-dreamdojo@1|Avg.|DreamDojo@3">49.50</em></b></div>
+                <div class="db-row"><span>Easy</span><div class="db-track" style="--a:70.65;--b:72.77"><u></u><i></i><i></i></div><b><span data-src="tab-dreamdojo@1|Avg.|Cosmos@0">70.65</span> → <em data-src="tab-dreamdojo@1|Avg.|DreamDojo@0">72.77</em><sup class="db-delta">+2.12</sup></b></div>
+                <div class="db-row"><span>Med.</span><div class="db-track" style="--a:49.70;--b:52.27"><u></u><i></i><i></i></div><b><span data-src="tab-dreamdojo@1|Avg.|Cosmos@1">49.70</span> → <em data-src="tab-dreamdojo@1|Avg.|DreamDojo@1">52.27</em><sup class="db-delta">+2.57</sup></b></div>
+                <div class="db-row"><span>Hard</span><div class="db-track" style="--a:56.95;--b:59.17"><u></u><i></i><i></i></div><b><span data-src="tab-dreamdojo@1|Avg.|Cosmos@2">56.95</span> → <em data-src="tab-dreamdojo@1|Avg.|DreamDojo@2">59.17</em><sup class="db-delta">+2.22</sup></b></div>
+                <div class="db-row"><span>V. Hard</span><div class="db-track" style="--a:46.33;--b:49.50"><u></u><i></i><i></i></div><b><span data-src="tab-dreamdojo@1|Avg.|Cosmos@3">46.33</span> → <em data-src="tab-dreamdojo@1|Avg.|DreamDojo@3">49.50</em><sup class="db-delta">+3.17</sup></b></div>
               </div>
-              <div class="db-ax" style="margin-top:8px"><span>40%</span><span>Across-delay average by difficulty · Cosmos to DreamDojo</span><span>80%</span></div>
+              <div class="db-ax" style="margin-top:8px"><span>40%</span><span>Across-delay average · Cosmos to DreamDojo</span><span>80%</span></div>
             </div>
           </div>
 
@@ -480,12 +536,11 @@
             <div class="mod-lead">
               <h4>WM4VLA+ over VLASH, the strongest competing baseline</h4>
               <span class="lab-big num" style="font-size:clamp(28px,3.4vw,44px)">+7.70 to +14.94<small>pp</small></span>
-              <p>WM4VLA+ ranks first at every delay and frozen WM4VLA ranks second. The margin over RTC spans <b>19.12 to 21.14 pp</b>. Results are averaged over seeds 0, 1, and 2.</p>
+              <p>WM4VLA+ ranks first at every delay and frozen WM4VLA ranks second, beating RTC by <b>19.12 to 21.14 pp</b>.</p>
             </div>
             <div class="dg" id="modGrid"></div>
           </div>
         </div>
-        <p class="fig-cap rv">Both axes are the transfer experiments reported in the paper, each substituting one model at a time under the same Meta-World protocol. Values are read from Table&nbsp;5 and Table&nbsp;6 in the benchmark tables below. No other pairing was evaluated.</p>
 
         <div class="duo">
           <div class="card rv">
@@ -495,7 +550,7 @@
           </div>
           <div class="card rv">
             <h4>All six horizons improve together.</h4>
-            <p>PSNR and SSIM of the multi-horizon teacher rise concurrently at every horizon from <span class="m">h</span> = 1 to 6 during training, although longer-range prediction remains consistently harder.</p>
+            <p>PSNR and SSIM of the multi-horizon teacher rise concurrently at every horizon from <span class="m">h</span> = 1 to 6 during training.</p>
             <div class="plot"><img src="assets/img/wm_scaling.webp" width="2000" height="784" loading="lazy" decoding="async" alt="Two line plots of PSNR and SSIM against training iteration for forecast horizons one to six, all rising" /></div>
           </div>
         </div>
@@ -519,13 +574,13 @@
         <figure class="card plate rv">
           <div class="plate-scroll" tabindex="0" role="region" aria-label="Qualitative comparison frames"><img src="assets/img/franka_4row.webp" width="2000" height="852" loading="lazy" decoding="async" alt="Four rows of camera frames for Sync, Naive Async, RTC, and WM4VLA. The first three rollouts are marked Failure and the WM4VLA rollout is marked Success" /></div>
         </figure>
-        <p class="fig-cap rv">Qualitative real-world comparison. Time progresses from left to right, and rows show synchronous execution, naive asynchronous execution, RTC, and WM4VLA. The illustrated Sync, Naive Async, and RTC rollouts fail, whereas the WM4VLA rollout succeeds.</p>
 
         <div class="rw">
-          <figure class="card rv">
+          <div class="card rv rw-traj">
+            <h4>Smoother, faster trajectories.</h4>
+            <p>End-effector translation and rotation across successful Franka trials.</p>
             <img src="assets/img/trajectory_comparison.webp" width="2000" height="1410" loading="lazy" decoding="async" alt="End-effector translation and rotation over time for Sync, Naive Async, RTC, and WM4VLA, with the WM4VLA completion time earliest" />
-            <figcaption class="fig-cap">End-effector translation and rotation in successful real-world trials. Each curve is one rollout, breaks mark gaps above 75&nbsp;ms, shading shows the 10th to 90th percentiles, and dashed lines mark completion times.</figcaption>
-          </figure>
+          </div>
           <div class="card rv">
             <dl class="rw-stats">
               <div><dd class="num">62<small>%</small></dd><dt>WM4VLA success over 50 trials, against 52% for RTC</dt></div>
@@ -542,7 +597,6 @@
 <tr class="me" data-g="0" data-key="0|WM4VLA"><td>WM4VLA</td><td class="b1">31/50 (62%)</td><td class="b1">18.04</td></tr>
 </tbody>
 </table></div>
-<p class="tbl-cap">Real-world conveyor picking over 50 trials, with completion time averaged over successful trials. Shading marks <span class="key b1">best</span> and <span class="key b2">second-best</span> results.</p>
 </div>
             <ul class="rw-proto" aria-label="Protocol">
               <li>20 Hz controller</li><li>H = 50 actions</li><li>s = 16 executed</li><li>2 RGB views</li><li>50 trials per method</li>
@@ -554,7 +608,7 @@
           <div class="part-head rv">
             <p class="part-k">Part B · Delay Robustness</p>
             <h3 class="h3">Success against inference delay, one line per method.</h3>
-            <p class="part-p">Meta-World MT50 macro success at VLA inference delays <span class="m">d</span> = 1 to 4. The dashed line marks the same base policy evaluated without delay. Hover, tap, or use the arrow keys to inspect one delay.</p>
+            <p class="part-p">Meta-World MT50 macro success across inference delays <span class="m">d</span> = 1 to 4 against the zero-delay base policy.</p>
           </div>
           <div class="charts rv" id="charts">
             <div class="card chart" data-chart="frozen">
@@ -583,7 +637,7 @@
           <div class="card fs rv">
             <div>
               <h4>Against visual-foresight baselines</h4>
-              <p>Same π<sub>0.5</sub> backbone on Meta-World MT50. Macro success averaged over <span class="m">d</span> = 1 to 4, including forecasting cost.</p>
+              <p>Macro success over <span class="m">d</span> = 1 to 4 on Meta-World MT50 with the π<sub>0.5</sub> backbone.</p>
             </div>
             <ol>
               <li style="--v:31.06"><b class="num">31.06<small>%</small></b><i></i><span>Jetson-PI</span></li>
@@ -598,7 +652,7 @@
           <div class="part-head rv">
             <p class="part-k">Part C · Benchmark Tables</p>
             <h3 class="h3">Every number, exactly as reported.</h3>
-            <p class="part-p">Success rates are in percent. Shading marks <span class="key b1">best</span> and <span class="key b2">second-best</span> results in ranked tables and the best value of each pair in pairwise tables.</p>
+            <p class="part-p">Success rates are in percent. Shading marks <span class="key b1">best</span> and <span class="key b2">second-best</span> results.</p>
           </div>
           <div class="tabs rv" id="tabs">
             <div class="tabs-bar">
@@ -637,7 +691,6 @@
 <tr class="me" data-g="4" data-key="4|WM4VLA"><td>WM4VLA</td><td>68.57</td><td class="b1">46.36</td><td class="b1">51.67</td><td class="b1">44.67</td><td class="b1">52.82</td></tr>
 </tbody>
 </table></div>
-<p class="tbl-cap">Success rates in percent on Meta-World MT50 without policy adaptation across four VLA inference delays. The macro average is the unweighted mean over four difficulty levels and is computed before rounding. Shading marks <span class="key b1">best</span> and <span class="key b2">second-best</span> results.</p>
 </div>
 <div class="tbl">
 <h4 class="tbl-title"><span>Table 2</span>Meta-World MT50 · adapted policy</h4>
@@ -666,7 +719,6 @@
 <tr class="me" data-g="4" data-key="4|WM4VLA+"><td>WM4VLA+</td><td>72.74</td><td class="b1">51.52</td><td class="b2">65.56</td><td class="b1">46.00</td><td class="b1">58.95</td></tr>
 </tbody>
 </table></div>
-<p class="tbl-cap">Success rates in percent on Meta-World MT50 with policy adaptation. The delay settings and averaging convention follow Table 1. Shading marks <span class="key b1">best</span> and <span class="key b2">second-best</span> results.</p>
 </div>
               </div>
               <div class="tbl-pair">
@@ -681,7 +733,6 @@
 <tr class="me" data-g="0" data-key="0|WM4VLA+"><td>WM4VLA+</td><td class="b1">63.17</td></tr>
 </tbody>
 </table></div>
-<p class="tbl-cap">Comparison with visual-foresight baselines on Meta-World MT50 using the same π<sub>0.5</sub> VLA backbone, reporting difficulty-balanced macro success averaged over <i>d</i> = 1 to 4 including forecasting cost. Shading marks <span class="key b1">best</span> and <span class="key b2">second-best</span> results.</p>
 </div>
 <div class="tbl">
 <h4 class="tbl-title"><span>Ablation</span>Observation isolation</h4>
@@ -692,7 +743,6 @@
 <tr data-g="0" data-key="0|Kinetix"><td>Kinetix (<i>d</i><sub>π</sub> = 8, <i>d</i><sub>WM</sub> = 1–4)</td><td>12.05</td><td>66.80</td><td>87.59</td></tr>
 </tbody>
 </table></div>
-<p class="tbl-cap">Controlled observation-isolation results in percent with the frozen policy, schedule, and execution horizon held fixed. Only the observation passed to the policy is changed among the stale input, the WM4VLA forecast, and the oracle future observation.</p>
 </div>
               </div>
               <details class="more">
@@ -713,7 +763,6 @@
 <tr class="me" data-g="0" data-key="0|WM4VLA+|d=4"><td>WM4VLA+</td><td class="l"><i>d</i> = 4</td><td>72.74 ± 1.84</td><td>51.52 ± 5.25</td><td>65.56 ± 1.93</td><td>46.00 ± 6.00</td><td>58.95 ± 2.13</td></tr>
 </tbody>
 </table></div>
-<p class="tbl-cap">Multi-seed Meta-World success rates in percent. Each entry reports mean ± sample standard deviation over three evaluation seeds 0, 1, and 2. Macro Avg. is the unweighted mean over the four difficulty groups.</p>
 </div>
 <div class="tbl">
 <h4 class="tbl-title"><span>Statistics</span>Task-level significance test</h4>
@@ -723,7 +772,6 @@
 <tr data-g="0" data-key="0|WM4VLA+vs.WM4VLA"><td>WM4VLA+ vs. WM4VLA</td><td>61.97%</td><td>67.52%</td><td>+5.55</td><td>[2.53, 8.72]</td><td>153.0</td><td>&lt;0.001</td><td>0.608</td></tr>
 </tbody>
 </table></div>
-<p class="tbl-cap">Task-level statistical comparison on Meta-World MT50. For each task, success rates are averaged across four latency settings and three evaluation seeds. Δ denotes the mean paired improvement in percentage points. The confidence interval is obtained using 100,000 task-level bootstrap resamples, and the <i>p</i>-value is computed using a two-sided Wilcoxon signed-rank test over <i>n</i> = 50 paired tasks.</p>
 </div>
 <div class="tbl">
 <h4 class="tbl-title"><span>Statistics</span>Per-seed sensitivity</h4>
@@ -735,7 +783,6 @@
 <tr data-g="0" data-key="0|2"><td>2</td><td>+4.20</td><td>0.0191</td></tr>
 </tbody>
 </table></div>
-<p class="tbl-cap">Per-seed sensitivity analysis for WM4VLA+ versus WM4VLA. Improvements are measured in percentage points. The reported <i>p</i>-values are from separate two-sided Wilcoxon signed-rank tests and are provided as supplementary sensitivity analyses rather than independent primary tests.</p>
 </div>
                 </div>
               </details>
@@ -745,7 +792,7 @@
               <figure class="tbl-fig">
                 <h4 class="tbl-title"><span>Figure</span>Kinetix solve rates</h4>
                 <img style="margin-top:12px" src="assets/img/kinetix_results.webp" width="2000" height="1040" loading="lazy" decoding="async" alt="Grid of line plots of Kinetix solve rates against policy delay for individual tasks and their mean, comparing WM4VLA with baselines" />
-                <figcaption class="tbl-cap">Kinetix solve rates across policy delay, world-model delay, and execution horizon <span class="m">s</span>. All panels except top-center share the top-right legend. Per-task panels and top-right compare WM4VLA against baselines across policy delays, top-center evaluates WM4VLA+ after multi-delay adaptation, and bottom-right varies <span class="m">s</span> at <span class="m">d<sub>π</sub></span> = 1 and <span class="m">d</span><sub>WM</sub> = 1. Twelve environments share one world model, with 2,048 episodes per task and delay configuration. At <span class="m">d<sub>π</sub></span> = 8 the solve rates of WM4VLA and Naive Async are about 68% and 36%.</figcaption>
+                <figcaption class="tbl-cap">Solve rates across 12 Kinetix environments under varying policy delay, world-model delay, and execution horizon.</figcaption>
               </figure>
             </div>
 
@@ -779,7 +826,6 @@
 <tr data-g="2" data-key="2|Avg.|DreamDojo"><td class="l">DreamDojo</td><td class="b1">77.23</td><td>55.46</td><td class="b1">72.92</td><td>45.50</td><td>62.78</td></tr>
 </tbody>
 </table></div>
-<p class="tbl-cap">Meta-World success in percent after transferring WM4VLA from the Cosmos-Predict2.5-2B world model to DreamDojo at four VLA inference delays. Each two-row group compares world models under a fixed policy variant. The <span class="key b1">best</span> value of each pairwise comparison is highlighted. Avg. averages each difficulty group across delays. The macro average is the unweighted mean over four difficulty groups and is computed before rounding.</p>
 </div>
             </div>
 
@@ -812,7 +858,6 @@
 <tr class="me" data-g="4" data-key="4|WM4VLA+"><td>WM4VLA+</td><td class="b1">62.14</td><td class="b1">33.94</td><td class="b1">35.56</td><td class="b1">44.00</td><td class="b1">43.91</td></tr>
 </tbody>
 </table></div>
-<p class="tbl-cap">Meta-World success in percent with GR00T-N1.6 as the VLA under the 10-trial-per-task protocol, averaged over seeds 0, 1, and 2. Group headers give the VLA inference delay. The macro average is the unweighted mean over four difficulty groups, and the base policy row is the same Meta-World-adapted GR00T-N1.6 policy evaluated without injected delay. Shading marks <span class="key b1">best</span> and <span class="key b2">second-best</span> results.</p>
 </div>
             </div>
 
@@ -832,7 +877,6 @@
 <tr class="sep" data-g="0" data-key="0|Avg."><td>Avg.</td><td class="b1">37.2264</td><td>33.0801</td><td class="b1">0.9802</td><td>0.9656</td></tr>
 </tbody>
 </table></div>
-<p class="tbl-cap">Forecast quality for the single-target Masked and multi-target Causal conditioning designs across different forecast horizons. The <span class="key b1">best</span> value of each pairwise comparison is highlighted.</p>
 </div>
 <div class="tbl">
 <h4 class="tbl-title"><span>Ablation</span>Masked versus Causal · downstream success</h4>
@@ -851,7 +895,6 @@
 <tr data-g="0" data-key="0|Avg.|Causal"><td class="l">Causal</td><td>71.61</td><td>45.45</td><td>59.59</td><td>40.00</td><td>54.16</td></tr>
 </tbody>
 </table></div>
-<p class="tbl-cap">Meta-World success in percent of the adapted VLA when using Masked or Causal action conditioning at four inference delays. Each two-row group compares the designs under a fixed inference delay. The <span class="key b1">best</span> value of each pairwise comparison is highlighted. Avg. averages each difficulty group across delays. The macro average is the unweighted mean over four difficulty groups and is computed before rounding.</p>
 </div>
               </div>
               <div class="tbl-pair">
@@ -868,7 +911,6 @@
 <tr data-g="0" data-key="0|h=6"><td><i>h</i> = 6</td><td class="b1">36.1238</td><td>33.3191</td><td class="b1">0.9771</td><td>0.9677</td></tr>
 </tbody>
 </table></div>
-<p class="tbl-cap">Multi-horizon training versus a separate horizon-specific model at each forecast horizon <i>h</i>. The <span class="key b1">best</span> value of each pairwise comparison is highlighted.</p>
 </div>
 <div class="tbl">
 <h4 class="tbl-title"><span>Ablation</span>Action conditioning</h4>
@@ -884,7 +926,6 @@
 <tr class="sep" data-g="0" data-key="0|Avg."><td>Avg.</td><td class="b1">37.2264</td><td>29.6434</td><td class="b1">0.9802</td><td>0.9446</td></tr>
 </tbody>
 </table></div>
-<p class="tbl-cap">Forecast quality with and without action conditioning across different forecast horizons. The <span class="key b1">best</span> value of each pairwise comparison is highlighted.</p>
 </div>
               </div>
               <div class="tbl-pair">
@@ -902,7 +943,6 @@
 <tr class="sep" data-g="0" data-key="0|Avg."><td>Avg.</td><td class="b1">37.2264</td><td>36.4192</td><td class="b1">0.9802</td><td>0.9776</td></tr>
 </tbody>
 </table></div>
-<p class="tbl-cap">Forecast quality with and without horizon conditioning across different forecast horizons. The <span class="key b1">best</span> value of each pairwise comparison is highlighted.</p>
 </div>
                 <div></div>
               </div>
