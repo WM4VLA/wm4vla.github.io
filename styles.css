@@ -144,20 +144,9 @@ html.media-lock, html.media-lock body { overflow: hidden; }
   will-change: transform;
 }
 
-/* The WM4VLA Horizon Blue Crystal mark floats gently wherever it appears. */
+/* The WM4VLA Horizon Blue Crystal mark streams endless forecast frames dynamically. */
 @keyframes wmSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .spin { animation: wmSpin 18s linear infinite; transform-origin: 50% 50%; }
-@keyframes emblemFloat {
-  0%, 100% { transform: translate3d(0, -3.5px, 0); }
-  50% { transform: translate3d(0, 3.5px, 0); }
-}
-@keyframes brandFloat {
-  0%, 100% { transform: translate3d(0, -1.8px, 0); }
-  50% { transform: translate3d(0, 1.8px, 0); }
-}
-.float { animation: brandFloat 3.1s ease-in-out infinite; will-change: transform; }
-.h1-logo.float { animation: emblemFloat 3.4s ease-in-out infinite; }
-.hero:not([data-motion="playing"]) .h1-logo.float { animation-play-state: paused; }
 
 /* ---------- Layout and type ---------- */
 .wide { width: var(--wide); margin-inline: auto; }
@@ -245,7 +234,7 @@ html:not(.js) .topnav { position: absolute; }
   white-space: nowrap;
   transition: opacity 0.35s ease, visibility 0.35s ease;
 }
-.brand img { width: 26px; height: 26px; }
+.brand img, .brand svg { width: 26px; height: 26px; flex: none; }
 .topnav:not(.scrolled):not(.open) .brand { opacity: 0; visibility: hidden; }
 .nav-links { position: relative; display: flex; align-items: center; gap: 2px; }
 .nav-indicator {
