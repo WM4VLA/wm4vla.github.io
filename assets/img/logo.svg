@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="wm-blue" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3898FF"/>
+      <stop offset="55%" stop-color="#0071E3"/>
+      <stop offset="100%" stop-color="#003A7A"/>
+    </linearGradient>
+  </defs>
+  <!-- Outer calibrated horizon ring -->
+  <circle cx="32" cy="32" r="26" stroke="#1D1D1F" stroke-opacity="0.16" stroke-width="2.2"/>
+  <!-- Forward-projected foresight arcs -->
+  <path d="M12.5 23.5 A21.5 21.5 0 0 1 49.5 19" stroke="#1D1D1F" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M51.5 40.5 A21.5 21.5 0 0 1 14.5 45" stroke="url(#wm-blue)" stroke-width="3.2" stroke-linecap="round"/>
+  <!-- Inner predictive sweep -->
+  <path d="M21 32 C24.5 23.5, 39.5 23.5, 43 32 C39.5 40.5, 24.5 40.5, 21 32 Z" stroke="url(#wm-blue)" stroke-width="2.8" fill="#0071E3" fill-opacity="0.10"/>
+  <!-- Execution-time focal target -->
+  <circle cx="32" cy="32" r="5.2" fill="url(#wm-blue)"/>
+  <circle cx="48.5" cy="24" r="3" fill="#0071E3"/>
+</svg>

@@ -1,0 +1,943 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WM4VLA: Real-Time VLAs with World Model Foresight</title>
+  <meta name="description" content="WM4VLA forecasts the execution-time visual observation in 31.3 ms on one NVIDIA RTX 4090 so real-time VLAs plan directly for the scene they will meet." />
+  <meta name="theme-color" content="#0a0c12" />
+  <meta property="og:title" content="WM4VLA: Real-Time VLAs with World Model Foresight" />
+  <meta property="og:description" content="Execution-aligned world-model foresight in 31.3 ms (133.5x speedup) for real-time vision-language-action control." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg" />
+  <link rel="preload" href="assets/fonts/manrope-latin-wght.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="assets/fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="styles.css" />
+  <script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="scroll-progress" id="scrollProgress" aria-hidden="true"><span></span></div>
+
+  <nav class="topnav" id="topnav" aria-label="Sections">
+    <div class="nav-inner">
+      <a class="brand" href="#top"><img class="spin" src="assets/img/logo.svg" width="26" height="26" alt="" />WM4VLA</a>
+      <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="navLinks" aria-label="Open the section menu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="l1" d="M4 9h16"/><path class="l2" d="M4 15h16"/></svg>
+      </button>
+      <div class="nav-links" id="navLinks">
+        <a href="#highlights" data-text="Highlights">Highlights</a>
+        <a href="#method" data-text="Method">Method</a>
+        <a href="#speed" data-text="Speed">Speed</a>
+        <a href="#results" data-text="Results">Results</a>
+        <a href="#real-world" data-text="Real World">Real World</a>
+        <a href="#cite" data-text="BibTeX">BibTeX</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- 1. Hero: full-bleed dark editorial cover with live interactive foresight canvas (no video). -->
+  <header class="hero" id="top" data-motion="playing">
+    <canvas class="hero-canvas" id="heroCanvas" aria-hidden="true"></canvas>
+    <div class="hero-shade" aria-hidden="true"></div>
+
+    <div class="hero-head">
+      <h1 class="h1">
+        <span class="h1-name">
+          <img class="h1-logo spin" src="assets/img/logo-light.svg" width="72" height="72" alt="" />
+          <span class="h1-word">WM4VLA</span>
+        </span>
+        <span class="h1-title">Real-Time VLAs with World Model Foresight</span>
+      </h1>
+      <p class="subtitle">Forecast the execution-time observation in 31.3 ms on one RTX 4090, then let the VLA plan directly for the scene it will meet.</p>
+      <p class="authors">
+        Kangye Ji<sup>1*</sup> ·
+        Lei Bai<sup>1*‡</sup> ·
+        Huanan Liu<sup>1</sup> ·
+        Ye Li<sup>1</sup> ·
+        Hanyun Cui<sup>1</sup> ·
+        Liuyang Song<sup>3</sup> ·
+        Chenglei Wu<sup>2</sup> ·
+        Hongbo Zhang<sup>3</sup> ·
+        Yuan Meng<sup>4†</sup> ·
+        Zhi Wang<sup>1†</sup>
+      </p>
+      <p class="affils">
+        <sup>1</sup>Tsinghua Shenzhen International Graduate School, Tsinghua University &nbsp;·&nbsp;
+        <sup>2</sup>VelaBot.ai &nbsp;·&nbsp;
+        <sup>3</sup>School of Software &amp; Microelectronics, Peking University &nbsp;·&nbsp;
+        <sup>4</sup>Department of Computer Science and Technology, Tsinghua University
+      </p>
+      <p class="affil-notes">
+        * Equal contribution &nbsp;·&nbsp; ‡ Work done during an internship at MMLab@SIGS &nbsp;·&nbsp; † Corresponding authors
+      </p>
+      <div class="cta-row">
+        <a class="cta cta-solid" aria-disabled="true" tabindex="-1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>
+          Paper <span class="soon">soon</span>
+        </a>
+        <a class="cta" href="https://github.com/ky-ji/WM4VLA" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 9-4 3 4 3M16 9l4 3-4 3M13.5 7l-3 10"/></svg>
+          Code
+        </a>
+        <a class="cta" href="#speed">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9Z"/></svg>
+          31.3 ms Engine
+        </a>
+        <a class="cta" href="#cite">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h3a1 1 0 0 1 1 1v6c0 3-1.5 5-4 6M20 11h-4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h3a1 1 0 0 1 1 1v6c0 3-1.5 5-4 6"/></svg>
+          BibTeX
+        </a>
+      </div>
+    </div>
+
+    <a class="scroll-cue" href="#highlights" aria-label="Scroll to highlights"><span></span></a>
+    <button class="hero-toggle" id="heroToggle" type="button" aria-label="Pause hero animation">
+      <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="3.8" height="14" rx="1" fill="currentColor"/><rect x="13.7" y="5" width="3.8" height="14" rx="1" fill="currentColor"/></svg>
+      <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.8v12.4a.8.8 0 0 0 1.2.7l9.8-6.2a.8.8 0 0 0 0-1.4L9.7 5.1a.8.8 0 0 0-1.2.7Z" fill="currentColor"/></svg>
+    </button>
+  </header>
+
+  <main id="main">
+    <!-- 2. Highlights: six core advantages. -->
+    <section class="sec hl-sec" id="highlights" aria-labelledby="hl-title">
+      <div class="wide">
+        <header class="head">
+          <p class="eyebrow">Highlights</p>
+          <h2 class="h2" id="hl-title">Foresight fast enough to stay on time.</h2>
+        </header>
+        <ul class="hl-grid">
+          <li>
+            <p class="hl-num"><span class="num-val" data-count="31.3">31.3</span><span class="hl-unit">ms</span></p>
+            <div>
+              <p class="hl-name">Real-time world model</p>
+              <p class="hl-sub">Image-to-image on one RTX 4090, under half the 63.7 ms latency of π<sub>0.5</sub>.</p>
+            </div>
+          </li>
+          <li>
+            <p class="hl-num"><span class="num-val" data-count="133.5">133.5</span><span>×</span></p>
+            <div>
+              <p class="hl-name">End-to-end acceleration</p>
+              <p class="hl-sub">4178.7 ms reduced to 31.3 ms while PSNR rises from 34.43 to 37.33 dB.</p>
+            </div>
+          </li>
+          <li>
+            <p class="hl-num">+<span class="num-val" data-count="7.4">7.4</span><span class="hl-unit">pp</span></p>
+            <div>
+              <p class="hl-name">SOTA real-time VLA</p>
+              <p class="hl-sub">63.17% across-delay macro average on Meta-World vs. 55.74% REMAC and 50.42% VLASH.</p>
+            </div>
+          </li>
+          <li>
+            <p class="hl-num"><span class="num-val" data-count="62">62</span><span>%</span></p>
+            <div>
+              <p class="hl-name">Real-world conveyor picking</p>
+              <p class="hl-sub">31/50 Franka trials in 18.04 s vs. 52% RTC, 46% Sync, and 40% Naive Async.</p>
+            </div>
+          </li>
+          <li>
+            <p class="hl-num hl-sm">Plug-and-play</p>
+            <div>
+              <p class="hl-name">Generalizable across models</p>
+              <p class="hl-sub">Transfers cleanly across Cosmos, DreamDojo, π<sub>0.5</sub>, and GR00T-N1.6.</p>
+            </div>
+          </li>
+          <li>
+            <p class="hl-num"><span class="num-val" data-count="1">1</span><span class="hl-unit">model</span></p>
+            <div>
+              <p class="hl-name">Multi-horizon skip-dynamics</p>
+              <p class="hl-sub">One horizon-conditioned checkpoint beats six dedicated models by 1.74 to 2.80 dB PSNR.</p>
+            </div>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 3. Method: three interactive visual acts. -->
+    <section class="sec band" id="method" aria-labelledby="method-title">
+      <div class="wide">
+        <header class="head">
+          <p class="eyebrow">Method</p>
+          <h2 class="h2" id="method-title">See the future before planning the next chunk.</h2>
+          <p class="lede"><b>WM4VLA</b> places a fast horizon-conditioned world model ahead of the VLA on one clock, turning delayed visual inference into execution-aligned control.</p>
+        </header>
+
+        <ol class="acts">
+          <!-- Act 01: Interactive same-clock conveyor comparison -->
+          <li class="act">
+            <div class="act-head">
+              <span class="act-n" aria-hidden="true">01</span>
+              <h3 class="act-title">Latency forces a stall-or-stale dilemma.</h3>
+            </div>
+            <figure class="figure" id="fig-misalign">
+              <div class="fig-bar">
+                <span class="fig-title">Dynamic conveyor picking on one shared clock</span>
+              </div>
+              <div class="race-studio" id="misalignStudio">
+                <div class="race-scenes">
+                  <div class="race-card" data-lane="sync">
+                    <div class="race-card-heading">
+                      <div class="race-card-id">
+                        <h4>Sync</h4>
+                        <span class="race-method">Fresh frame, robot stalls</span>
+                      </div>
+                      <span class="race-status" data-state="wait">Waiting</span>
+                    </div>
+                    <div class="race-stage"><svg viewBox="0 0 360 225" role="img" aria-label="Synchronous robot stalling during inference"></svg></div>
+                    <div class="race-foot"><span>Pause during VLA</span><strong class="race-metric">46% real</strong></div>
+                  </div>
+
+                  <div class="race-card" data-lane="async">
+                    <div class="race-card-heading">
+                      <div class="race-card-id">
+                        <h4>Naive Async</h4>
+                        <span class="race-method">Continuous, stale frame</span>
+                      </div>
+                      <span class="race-status" data-state="act">Stale obs</span>
+                    </div>
+                    <div class="race-stage"><svg viewBox="0 0 360 225" role="img" aria-label="Naive asynchronous robot acting on a stale observation"></svg></div>
+                    <div class="race-foot"><span>Plans from past ball</span><strong class="race-metric">40% real</strong></div>
+                  </div>
+
+                  <div class="race-card race-card-ours" data-lane="ours">
+                    <div class="race-card-heading">
+                      <div class="race-card-id">
+                        <h4>WM4VLA</h4>
+                        <span class="race-method">Forecasts execution time</span>
+                      </div>
+                      <span class="race-status" data-state="forecast">Forecasting</span>
+                    </div>
+                    <div class="race-stage"><svg viewBox="0 0 360 225" role="img" aria-label="WM4VLA forecasting the execution-time scene and grasping the moving target"></svg></div>
+                    <div class="race-foot"><span>31.3 ms WM + 63.7 ms VLA</span><strong class="race-metric">62% real</strong></div>
+                  </div>
+                </div>
+
+                <div class="race-timeline">
+                  <div class="race-timeline-head">
+                    <span class="race-timeline-title">Shared execution clock</span>
+                    <div class="race-timeline-legend">
+                      <span><i class="race-key k-stall"></i>Control stall</span>
+                      <span><i class="race-key k-stale"></i>Stale VLA plan</span>
+                      <span><i class="race-key k-wm"></i>WM forecast</span>
+                      <span><i class="race-key k-vla"></i>Aligned VLA chunk</span>
+                    </div>
+                  </div>
+                  <div class="race-tapes">
+                    <div class="race-tape" data-tape="sync">
+                      <span class="race-tape-label">Sync</span>
+                      <div class="race-tape-track"><div class="race-tape-bars"></div><div class="race-tape-head"></div></div>
+                      <span class="race-tape-res">Late</span>
+                    </div>
+                    <div class="race-tape" data-tape="async">
+                      <span class="race-tape-label">Naive Async</span>
+                      <div class="race-tape-track"><div class="race-tape-bars"></div><div class="race-tape-head"></div></div>
+                      <span class="race-tape-res">Behind</span>
+                    </div>
+                    <div class="race-tape race-tape-ours" data-tape="ours">
+                      <span class="race-tape-label">WM4VLA</span>
+                      <div class="race-tape-track"><div class="race-tape-bars"></div><div class="race-tape-head"></div></div>
+                      <span class="race-tape-res">Aligned</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="race-player" role="group" aria-label="Conveyor comparison controls">
+                  <div class="race-player-btns">
+                    <button class="race-icon-btn race-play-btn" type="button" aria-label="Pause animation">
+                      <svg class="i-play" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.6 L10.4 6 L3 10.4 Z" fill="currentColor"/></svg>
+                      <svg class="i-pause" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="1.5" width="2.6" height="9" rx="0.8" fill="currentColor"/><rect x="7.4" y="1.5" width="2.6" height="9" rx="0.8" fill="currentColor"/></svg>
+                    </button>
+                    <button class="race-icon-btn race-restart-btn" type="button" aria-label="Restart animation">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4L2.8 6.4"/><path d="M2.8 2.8v3.6h3.6"/></svg>
+                    </button>
+                  </div>
+                  <div class="race-scrubber">
+                    <div class="race-scrub-track">
+                      <div class="race-scrub-fill"></div>
+                      <input type="range" min="0" max="1000" value="0" aria-label="Scrub conveyor timeline" />
+                    </div>
+                    <span class="race-elapsed">0.00 s</span>
+                  </div>
+                  <div class="fig-pills race-speeds" role="group" aria-label="Playback speed">
+                    <button type="button" data-rate="0.5" aria-pressed="false">0.5×</button>
+                    <button type="button" data-rate="1" aria-pressed="true">1×</button>
+                    <button type="button" data-rate="1.8" aria-pressed="false">1.8×</button>
+                  </div>
+                </div>
+              </div>
+              <figcaption>Synchronous control pauses while the target keeps moving. Naive asynchronous execution removes the pause but plans from a stale image captured before inference. WM4VLA forecasts the execution-time observation so the VLA plans for where the target will actually be at step <span class="m">t</span>.</figcaption>
+            </figure>
+          </li>
+
+          <!-- Act 02: Execution-aligned forecast-then-act pipeline -->
+          <li class="act">
+            <div class="act-head">
+              <span class="act-n" aria-hidden="true">02</span>
+              <h3 class="act-title">Forecast before you act, on one clock.</h3>
+            </div>
+            <figure class="figure" id="fig-schedule">
+              <div class="fig-bar">
+                <span class="fig-title">Execution-aligned forecast-then-act schedule</span>
+                <div class="fig-bar-right">
+                  <div class="fig-pills schedule-delays" role="group" aria-label="Select VLA delay">
+                    <button type="button" data-d="1" data-h="2" aria-pressed="false">d=1 → h=2</button>
+                    <button type="button" data-d="2" data-h="3" aria-pressed="true">d=2 → h=3</button>
+                    <button type="button" data-d="3" data-h="5" aria-pressed="false">d=3 → h=5</button>
+                    <button type="button" data-d="4" data-h="6" aria-pressed="false">d=4 → h=6</button>
+                  </div>
+                  <button class="fig-ctrl" type="button" aria-pressed="false">Pause</button>
+                </div>
+              </div>
+              <div class="fig-canvas"></div>
+              <figcaption>For a new chunk starting at step <span class="m">t</span>, forecasting begins at <span class="m">t − h</span> from <span class="m">o<sub>t−h</sub></span> and the committed prefix <span class="m">M<sub>t,h</sub></span> while the robot executes those actions. With measured latencies of 31.3 ms for the world model and 63.7 ms for π<sub>0.5</sub>, the latency ratio <span class="m">ρ</span> = 0.491 calibrates <span class="m">h</span>(<span class="m">d</span>) = ⌈1.491 <span class="m">d</span>⌉ so both stages finish before step <span class="m">t</span> with zero stall.</figcaption>
+            </figure>
+          </li>
+
+          <!-- Act 03: Horizon-conditioned DiT block & masked prefix -->
+          <li class="act">
+            <div class="act-head">
+              <span class="act-n" aria-hidden="true">03</span>
+              <h3 class="act-title">One horizon-conditioned model for every delay.</h3>
+            </div>
+            <figure class="figure" id="fig-horizon">
+              <div class="fig-bar">
+                <span class="fig-title">Skip-dynamics DiT block with masked action prefix</span>
+                <div class="fig-bar-right">
+                  <div class="fig-pills horizon-pills" role="group" aria-label="Select forecast horizon">
+                    <button type="button" data-h="1" aria-pressed="false">h=1</button>
+                    <button type="button" data-h="2" aria-pressed="false">h=2</button>
+                    <button type="button" data-h="3" aria-pressed="true">h=3</button>
+                    <button type="button" data-h="4" aria-pressed="false">h=4</button>
+                    <button type="button" data-h="5" aria-pressed="false">h=5</button>
+                    <button type="button" data-h="6" aria-pressed="false">h=6</button>
+                  </div>
+                  <button class="fig-ctrl" type="button" aria-pressed="false">Pause</button>
+                </div>
+              </div>
+              <div class="fig-canvas"></div>
+              <div class="horizon-metrics" aria-live="polite">
+                <div class="hm-box is-accent">
+                  <div class="hm-label">Normalized horizon <span class="m">h̄</span></div>
+                  <div class="hm-val" id="hmNorm">0.40</div>
+                  <div class="hm-sub" id="hmSlots">3 active slots · 3 masked</div>
+                </div>
+                <div class="hm-box">
+                  <div class="hm-label">Multi-horizon PSNR</div>
+                  <div class="hm-val" id="hmPsnr">37.39 dB</div>
+                  <div class="hm-sub" id="hmPsnrGain">+2.79 dB vs. dedicated</div>
+                </div>
+                <div class="hm-box">
+                  <div class="hm-label">Multi-horizon SSIM</div>
+                  <div class="hm-val" id="hmSsim">0.9809</div>
+                  <div class="hm-sub" id="hmSsimGain">+0.0075 vs. dedicated</div>
+                </div>
+                <div class="hm-box">
+                  <div class="hm-label">Action conditioning gain</div>
+                  <div class="hm-val" id="hmAct">+5.60 dB</div>
+                  <div class="hm-sub" id="hmActSub">vs. w/o action tokens</div>
+                </div>
+              </div>
+              <figcaption>Instead of rolling out intermediate video frames, the world model directly maps (<span class="m">o<sub>t−h</sub></span>, <span class="m">M<sub>t,h</sub></span>, <span class="m">h̄</span>, <span class="m">x</span>) to <span class="m">o<sub>t</sub></span>. Valid committed actions carry indicator bit 1 in cross-attention while padded slots carry 0, and <span class="m">h̄</span> modulates every DiT block through AdaLN. Click any horizon above to inspect verified per-horizon metrics from the camera-ready ablations.</figcaption>
+            </figure>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 4. Speed: end-to-end 133.5x acceleration engine. -->
+    <section class="sec engine-sec" id="speed" aria-labelledby="speed-title">
+      <div class="wide">
+        <header class="head">
+          <p class="eyebrow">Acceleration</p>
+          <h2 class="h2" id="speed-title">4.18 seconds to 31.3 ms.</h2>
+          <p class="lede">Because forecasting runs ahead of VLA inference, every millisecond saved shrinks the horizon the world model must predict. Six cumulative optimizations run on a single NVIDIA RTX 4090 and raise visual fidelity along the way.</p>
+        </header>
+
+        <ul class="xcards">
+          <li>
+            <p class="x-val"><span class="num-val" data-count="133.5">133.5</span><span>×</span></p>
+            <p class="x-name">End-to-end speedup</p>
+            <p class="x-ms">4178.7 → 31.3 ms</p>
+            <p class="x-tag">Single RTX 4090</p>
+          </li>
+          <li>
+            <p class="x-val"><span class="num-val" data-count="17.7">17.7</span><span>×</span></p>
+            <p class="x-name">DMD2 distillation</p>
+            <p class="x-ms">2259.7 → 127.4 ms</p>
+            <p class="x-tag">One denoising step</p>
+          </li>
+          <li>
+            <p class="x-val"><span class="num-val" data-count="2.2">2.2</span><span>×</span></p>
+            <p class="x-name">Full-graph compile</p>
+            <p class="x-ms">96.2 → 42.9 ms</p>
+            <p class="x-tag">Static student DiT</p>
+          </li>
+          <li>
+            <p class="x-val"><span class="num-val" data-count="37.33">37.33</span><span>dB</span></p>
+            <p class="x-name">Higher PSNR</p>
+            <p class="x-ms">34.43 → 37.33 dB</p>
+            <p class="x-tag">SSIM 0.9807</p>
+          </li>
+          <li>
+            <p class="x-val"><span class="num-val" data-count="0.49">0.49</span><span>×</span></p>
+            <p class="x-name">Share of VLA time</p>
+            <p class="x-ms">31.3 vs. 63.7 ms π<sub>0.5</sub></p>
+            <p class="x-tag">Short forecast horizon</p>
+          </li>
+        </ul>
+
+        <div class="panel">
+          <figure class="figure" id="fig-latency">
+            <div class="fig-bar">
+              <span class="fig-title">Cumulative RTX 4090 latency collapse</span>
+              <button class="fig-ctrl latency-replay" type="button">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4L2.8 6.4"/><path d="M2.8 2.8v3.6h3.6"/></svg>
+                Replay
+              </button>
+            </div>
+            <ol class="latency-stages" aria-label="Cumulative optimization stages"></ol>
+            <p class="latency-stage-current" aria-live="polite"></p>
+
+            <div class="latency-board">
+              <div class="latency-tracks">
+                <div class="latency-lane">
+                  <div class="latency-lane-head"><strong>Base world model</strong><span>4178.7 ms</span></div>
+                  <div class="latency-track"><div class="latency-fill native-fill" style="transform:scaleX(1)"></div></div>
+                </div>
+                <div class="latency-lane">
+                  <div class="latency-lane-head"><strong>π<sub>0.5</sub> VLA reference</strong><span>63.7 ms</span></div>
+                  <div class="latency-track"><div class="latency-fill vla-fill" id="latVlaFill"></div></div>
+                </div>
+                <div class="latency-lane is-ours">
+                  <div class="latency-lane-head"><strong id="latStageLabel">WM4VLA accelerated world model</strong><span id="latCurrentMs">4178.7 ms</span></div>
+                  <div class="latency-track">
+                    <div class="latency-trail" id="latTrail"></div>
+                    <div class="latency-fill parallel-fill" id="latFill"></div>
+                  </div>
+                </div>
+                <p class="latency-scale-note">Bars are rendered on a logarithmic time scale from 10 ms to 5000 ms so both 4178.7 ms and 31.3 ms remain clearly visible alongside the 63.7 ms VLA budget.</p>
+              </div>
+
+              <div class="latency-readout">
+                <div class="lr-big">
+                  <span class="lr-label">Cumulative speedup</span>
+                  <span class="lr-speed"><span id="latSpeedVal">1.0</span><small>×</small></span>
+                </div>
+                <div class="lr-metric">
+                  <div class="lr-label">Forecast PSNR</div>
+                  <div class="lr-val" id="latPsnrVal">34.43 dB</div>
+                </div>
+                <div class="lr-metric">
+                  <div class="lr-label">Forecast SSIM</div>
+                  <div class="lr-val" id="latSsimVal">0.9589</div>
+                </div>
+              </div>
+            </div>
+
+            <figcaption>All latency and quality metrics are read directly from Table 4 below. Under the identical adapted π<sub>0.5</sub> protocol over delays 1 to 4, the 31.3 ms accelerated student achieves 63.17% macro success on Meta-World, closely matching the 63.40% of the 4.2 s teacher.</figcaption>
+          </figure>
+
+          <details class="ablation">
+            <summary>Table 4: Full RTX 4090 acceleration ablation <span>Exact latency, speedup, PSNR, and SSIM per optimization</span></summary>
+            <div class="table-wrap">
+              <table class="latency-table">
+                <thead>
+                  <tr>
+                    <th class="l" scope="col">Configuration</th>
+                    <th scope="col">Latency (ms) ↓</th>
+                    <th scope="col">Speedup ↑</th>
+                    <th scope="col">PSNR (dB) ↑</th>
+                    <th scope="col">SSIM ↑</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr data-short="Base WM" data-latency-ms="4178.7" data-psnr="34.4253" data-ssim="0.9589">
+                    <th class="method" scope="row">Base world model</th>
+                    <td>4178.7</td><td>1.0×</td><td>34.4253</td><td>0.9589</td>
+                  </tr>
+                  <tr data-short="No CFG" data-latency-ms="2259.7" data-psnr="34.6639" data-ssim="0.9598">
+                    <th class="method" scope="row">+ No classifier-free guidance</th>
+                    <td>2259.7</td><td>1.8×</td><td>34.6639</td><td>0.9598</td>
+                  </tr>
+                  <tr data-short="DMD2" data-latency-ms="127.4" data-psnr="35.1295" data-ssim="0.9637">
+                    <th class="method" scope="row">+ DMD2 distillation (1 step)</th>
+                    <td>127.4</td><td>32.8×</td><td>35.1295</td><td>0.9637</td>
+                  </tr>
+                  <tr data-short="LightVAE" data-latency-ms="96.2" data-psnr="37.3378" data-ssim="0.9807">
+                    <th class="method" scope="row">+ LightVAE</th>
+                    <td>96.2</td><td>43.4×</td><td class="best">37.3378</td><td class="best">0.9807</td>
+                  </tr>
+                  <tr data-short="Compile" data-latency-ms="42.9" data-psnr="37.3296" data-ssim="0.9807">
+                    <th class="method" scope="row">+ Full-graph compilation</th>
+                    <td>42.9</td><td>97.4×</td><td>37.3296</td><td class="best">0.9807</td>
+                  </tr>
+                  <tr data-short="Src-only" data-latency-ms="34.9" data-psnr="37.3297" data-ssim="0.9807">
+                    <th class="method" scope="row">+ Source-only encoding</th>
+                    <td>34.9</td><td>119.7×</td><td>37.3297</td><td class="best">0.9807</td>
+                  </tr>
+                  <tr class="ours" data-short="Sel. Dec" data-latency-ms="31.3" data-psnr="37.3296" data-ssim="0.9807">
+                    <th class="method" scope="row">+ Selective decoding (Final)</th>
+                    <td class="best">31.3</td><td class="best">133.5×</td><td>37.3296</td><td class="best">0.9807</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="table-note">Measured end-to-end image-to-image latency on one NVIDIA RTX 4090. Rows from DMD2 onward use one denoising step. PSNR and SSIM are measured against real future frames.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Benchmarks: live comparison chart + complete tabbed paper tables. -->
+    <section class="sec band" id="results" aria-labelledby="results-title">
+      <div class="wide">
+        <header class="head">
+          <p class="eyebrow">Benchmarks</p>
+          <h2 class="h2" id="results-title">Stronger control as delay grows.</h2>
+          <p class="lede">Evaluated on 50 Meta-World tasks, 12 dynamic Kinetix physics environments, two world-model families, and two distinct VLA backbones.</p>
+        </header>
+
+        <figure class="figure chart" id="fig-success">
+          <div class="fig-bar">
+            <span class="fig-title">Macro success rate across inference delays and backbones</span>
+          </div>
+          <ul class="chart-legend" aria-hidden="true">
+            <li><i class="k-base"></i>Naive Async / RTC</li>
+            <li><i class="k-mid"></i>TT-RTC / VLASH</li>
+            <li><i class="k-strong"></i>REMAC / F2F-AP</li>
+            <li><i class="k-ours"></i>WM4VLA (frozen VLA)</li>
+            <li><i class="k-plus"></i>WM4VLA+ (adapted VLA)</li>
+            <li><i class="k-ref"></i>Zero-delay base policy</li>
+          </ul>
+          <div class="chart-body"></div>
+          <figcaption>Every bar is read directly from the benchmark tables below. Dashed vertical guides indicate the zero-delay base policy at 62.67% for π<sub>0.5</sub> and 52.27% for GR00T-N1.6. Hover or focus any bar for exact metrics.</figcaption>
+        </figure>
+
+        <div class="card">
+          <h3 class="h3">Complete results</h3>
+          <p class="card-lede">Verbatim camera-ready benchmark tables and design ablations. Switch tabs to inspect each suite.</p>
+
+          <div class="seg tabs" role="tablist" aria-label="Benchmark suites">
+            <button role="tab" id="tab-mw" aria-controls="panel-mw" aria-selected="true" type="button">Meta-World (π<sub>0.5</sub>)</button>
+            <button role="tab" id="tab-kinetix" aria-controls="panel-kinetix" aria-selected="false" type="button">Kinetix</button>
+            <button role="tab" id="tab-dd" aria-controls="panel-dd" aria-selected="false" type="button">DreamDojo</button>
+            <button role="tab" id="tab-gr00t" aria-controls="panel-gr00t" aria-selected="false" type="button">GR00T-N1.6</button>
+            <button role="tab" id="tab-abl" aria-controls="panel-abl" aria-selected="false" type="button">Design Ablations</button>
+          </div>
+
+          <!-- Tab 1: Meta-World MT50 (pi0.5) -->
+          <div class="tab-panel" id="panel-mw" role="tabpanel" aria-labelledby="tab-mw">
+            <h4>Meta-World MT50 with π<sub>0.5</sub></h4>
+            <p>Difficulty-balanced macro average across all 50 tasks over 10 trials per task. Frozen WM4VLA leads every delay without retraining, and adapted WM4VLA+ adds 5.72 to 9.04 points across delays.</p>
+
+            <div class="sub-split">
+              <div>
+                <div class="table-wrap">
+                  <table id="tbl-mw-frozen">
+                    <thead>
+                      <tr>
+                        <th class="l" scope="col">Frozen VLA Method</th>
+                        <th scope="col">Easy</th>
+                        <th scope="col">Med.</th>
+                        <th scope="col">Hard</th>
+                        <th scope="col">V. Hard</th>
+                        <th scope="col">Macro ↑</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr data-delay="0">
+                        <th class="method" scope="row">Pretrained (no delay)</th>
+                        <td>78.21</td><td>55.45</td><td>65.00</td><td>52.00</td><td>62.67</td>
+                      </tr>
+                    </tbody>
+                    <tbody data-delay="1">
+                      <tr class="group"><th colspan="6">VLA Inference Delay d = 1</th></tr>
+                      <tr><th class="method">Naive Async</th><td>74.05</td><td>51.82</td><td>55.56</td><td>39.33</td><td>55.19</td></tr>
+                      <tr><th class="method">RTC</th><td class="best">75.48</td><td>54.85</td><td>55.00</td><td>42.00</td><td>56.83</td></tr>
+                      <tr class="ours"><th class="method">WM4VLA</th><td>73.09</td><td class="best">55.76</td><td class="best">58.89</td><td class="best">48.00</td><td class="best">58.93</td></tr>
+                    </tbody>
+                    <tbody data-delay="2">
+                      <tr class="group"><th colspan="6">VLA Inference Delay d = 2</th></tr>
+                      <tr><th class="method">Naive Async</th><td>72.38</td><td>49.09</td><td class="best">60.56</td><td>32.67</td><td>53.67</td></tr>
+                      <tr><th class="method">RTC</th><td>73.10</td><td>46.67</td><td>52.22</td><td>41.33</td><td>53.33</td></tr>
+                      <tr class="ours"><th class="method">WM4VLA</th><td class="best">73.79</td><td class="best">54.85</td><td>54.45</td><td class="best">43.33</td><td class="best">56.61</td></tr>
+                    </tbody>
+                    <tbody data-delay="3">
+                      <tr class="group"><th colspan="6">VLA Inference Delay d = 3</th></tr>
+                      <tr><th class="method">Naive Async</th><td>73.09</td><td>45.76</td><td>50.56</td><td>36.67</td><td>51.52</td></tr>
+                      <tr><th class="method">RTC</th><td class="best">74.64</td><td class="best">46.36</td><td>46.66</td><td>39.33</td><td>51.75</td></tr>
+                      <tr class="ours"><th class="method">WM4VLA</th><td>67.14</td><td>41.82</td><td class="best">62.78</td><td class="best">49.33</td><td class="best">55.27</td></tr>
+                    </tbody>
+                    <tbody data-delay="4">
+                      <tr class="group"><th colspan="6">VLA Inference Delay d = 4</th></tr>
+                      <tr><th class="method">Naive Async</th><td class="best">72.74</td><td>44.85</td><td>37.78</td><td>42.67</td><td>49.51</td></tr>
+                      <tr><th class="method">RTC</th><td>72.26</td><td>43.94</td><td>37.78</td><td>38.67</td><td>48.16</td></tr>
+                      <tr class="ours"><th class="method">WM4VLA</th><td>68.57</td><td class="best">46.36</td><td class="best">51.67</td><td class="best">44.67</td><td class="best">52.82</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p class="table-note">Table 1: Meta-World MT50 without policy adaptation. Across-delay macro average: WM4VLA 55.91% vs. RTC 52.52% and Naive Async 52.47%.</p>
+              </div>
+
+              <div>
+                <div class="table-wrap">
+                  <table id="tbl-mw-adapted">
+                    <thead>
+                      <tr>
+                        <th class="l" scope="col">Adapted VLA Method</th>
+                        <th scope="col">Easy</th>
+                        <th scope="col">Med.</th>
+                        <th scope="col">Hard</th>
+                        <th scope="col">V. Hard</th>
+                        <th scope="col">Macro ↑</th>
+                      </tr>
+                    </thead>
+                    <tbody data-delay="1">
+                      <tr class="group"><th colspan="6">VLA Inference Delay d = 1</th></tr>
+                      <tr><th class="method">Training-Time RTC</th><td>76.66</td><td>51.21</td><td>57.22</td><td>42.00</td><td>56.77</td></tr>
+                      <tr><th class="method">VLASH</th><td>67.02</td><td>37.27</td><td>55.00</td><td>32.67</td><td>47.99</td></tr>
+                      <tr><th class="method">REMAC</th><td>75.60</td><td>56.06</td><td>63.89</td><td>42.67</td><td>59.55</td></tr>
+                      <tr class="plus"><th class="method">WM4VLA+</th><td class="best">77.98</td><td class="best">58.48</td><td class="best">74.44</td><td class="best">57.33</td><td class="best">67.06</td></tr>
+                    </tbody>
+                    <tbody data-delay="2">
+                      <tr class="group"><th colspan="6">VLA Inference Delay d = 2</th></tr>
+                      <tr><th class="method">Training-Time RTC</th><td class="best">77.26</td><td>47.27</td><td>51.67</td><td>39.33</td><td>53.88</td></tr>
+                      <tr><th class="method">VLASH</th><td>67.74</td><td>41.52</td><td>63.89</td><td>34.67</td><td>51.95</td></tr>
+                      <tr><th class="method">REMAC</th><td>72.98</td><td>55.45</td><td>61.67</td><td>42.00</td><td>58.02</td></tr>
+                      <tr class="plus"><th class="method">WM4VLA+</th><td>75.00</td><td class="best">61.82</td><td class="best">67.78</td><td class="best">58.00</td><td class="best">65.65</td></tr>
+                    </tbody>
+                    <tbody data-delay="3">
+                      <tr class="group"><th colspan="6">VLA Inference Delay d = 3</th></tr>
+                      <tr><th class="method">Training-Time RTC</th><td class="best">77.50</td><td>40.30</td><td>48.33</td><td>43.33</td><td>52.37</td></tr>
+                      <tr><th class="method">VLASH</th><td>67.26</td><td>40.30</td><td class="best">67.22</td><td>38.67</td><td>53.36</td></tr>
+                      <tr><th class="method">REMAC</th><td>72.38</td><td>50.91</td><td>54.45</td><td>40.67</td><td>54.60</td></tr>
+                      <tr class="plus"><th class="method">WM4VLA+</th><td>71.55</td><td class="best">51.52</td><td>65.56</td><td class="best">55.33</td><td class="best">60.99</td></tr>
+                    </tbody>
+                    <tbody data-delay="4">
+                      <tr class="group"><th colspan="6">VLA Inference Delay d = 4</th></tr>
+                      <tr><th class="method">Training-Time RTC</th><td class="best">76.07</td><td>40.30</td><td>40.56</td><td>36.67</td><td>48.40</td></tr>
+                      <tr><th class="method">VLASH</th><td>63.69</td><td>30.61</td><td class="best">67.22</td><td>32.00</td><td>48.38</td></tr>
+                      <tr><th class="method">REMAC</th><td>72.86</td><td>48.18</td><td>49.44</td><td>32.67</td><td>50.78</td></tr>
+                      <tr class="plus"><th class="method">WM4VLA+</th><td>72.74</td><td class="best">51.52</td><td>65.56</td><td class="best">46.00</td><td class="best">58.95</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p class="table-note">Table 2: Meta-World MT50 with policy adaptation. Across-delay macro average reaches 63.17% for WM4VLA+ compared with 55.74% for REMAC, a gain of 7.43 points, 52.86% for Training-Time RTC, and 50.42% for VLASH. Across 50 paired tasks over 3 seeds, a two-sided Wilcoxon signed-rank test gives W = 153.0, p &lt; 0.001, and r<sub>rb</sub> = 0.608.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 2: Kinetix -->
+          <div class="tab-panel" id="panel-kinetix" role="tabpanel" aria-labelledby="tab-kinetix" hidden>
+            <h4>Kinetix Dynamic Control (12 Environments, 2,048 Episodes Each)</h4>
+            <p>Controlled evaluation across policy latency <span class="m">d<sub>π</sub></span> ∈ {0, ..., 8}, world-model latency <span class="m">d<sub>WM</sub></span> ∈ {1, 2, 3, 4}, and execution horizon <span class="m">s</span>. At <span class="m">d<sub>π</sub></span> = 8, frozen WM4VLA sustains roughly 68% solve rate compared with 36% for Naive Async.</p>
+            <div class="paper-img-box">
+              <img src="assets/img/kinetix_results.webp" alt="Kinetix solve rates across 12 environments, policy delays, world-model delays, and execution horizons" loading="lazy" />
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="l" scope="col">Observation-Isolation Benchmark</th>
+                    <th scope="col">Stale Input</th>
+                    <th scope="col">WM4VLA Forecast</th>
+                    <th scope="col">Oracle Future</th>
+                    <th scope="col">Oracle Gain Recovered</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th class="method" scope="row">Meta-World MT50 (d = 1–4 macro, frozen π<sub>0.5</sub>)</th>
+                    <td>47.56%</td><td class="best">55.91%</td><td>60.53%</td><td>64.4%</td>
+                  </tr>
+                  <tr class="ours">
+                    <th class="method" scope="row">Kinetix (d<sub>π</sub> = 8, d<sub>WM</sub> = 1–4 avg., frozen policy)</th>
+                    <td>12.05%</td><td class="best">66.80%</td><td>87.59%</td><td>72.5%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="table-note">Holding the frozen policy, schedule, and execution horizon fixed, replacing stale inputs with WM4VLA forecasts recovers the majority of the oracle future-observation gain on both Meta-World and Kinetix.</p>
+          </div>
+
+          <!-- Tab 3: DreamDojo Transfer -->
+          <div class="tab-panel" id="panel-dd" role="tabpanel" aria-labelledby="tab-dd" hidden>
+            <h4>World-Model Capability Transfer: Cosmos-Predict2.5-2B to DreamDojo</h4>
+            <p>Substituting Cosmos-Predict2.5-2B with DreamDojo under the identical Meta-World protocol improves frozen WM4VLA across-delay macro success by 2.52 points, from 55.91% to 58.43%, confirming that broader action-aware pretraining transfers directly into real-time control.</p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="l" scope="col">Setting / Delay</th>
+                    <th class="l" scope="col">World Model</th>
+                    <th scope="col">Easy</th>
+                    <th scope="col">Med.</th>
+                    <th scope="col">Hard</th>
+                    <th scope="col">V. Hard</th>
+                    <th scope="col">Macro Avg. ↑</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="group"><th colspan="7">Frozen VLA (WM4VLA)</th></tr>
+                  <tr><th class="method">d = 1</th><td class="l">Cosmos</td><td>73.09</td><td>55.76</td><td>58.89</td><td>48.00</td><td>58.93</td></tr>
+                  <tr class="ours"><th class="method">d = 1</th><td class="l">DreamDojo</td><td class="best">75.71</td><td class="best">56.36</td><td class="best">65.00</td><td class="best">52.00</td><td class="best">62.27</td></tr>
+                  <tr><th class="method">d = 2</th><td class="l">Cosmos</td><td>73.79</td><td class="best">54.85</td><td class="best">54.45</td><td>43.33</td><td class="best">56.61</td></tr>
+                  <tr class="ours"><th class="method">d = 2</th><td class="l">DreamDojo</td><td class="best">73.93</td><td>47.27</td><td>53.33</td><td class="best">50.00</td><td>56.13</td></tr>
+                  <tr><th class="method">d = 3</th><td class="l">Cosmos</td><td>67.14</td><td>41.82</td><td>62.78</td><td class="best">49.33</td><td>55.27</td></tr>
+                  <tr class="ours"><th class="method">d = 3</th><td class="l">DreamDojo</td><td class="best">70.00</td><td class="best">45.45</td><td class="best">68.33</td><td>46.00</td><td class="best">57.45</td></tr>
+                  <tr><th class="method">d = 4</th><td class="l">Cosmos</td><td>68.57</td><td>46.36</td><td class="best">51.67</td><td>44.67</td><td>52.82</td></tr>
+                  <tr class="ours"><th class="method">d = 4</th><td class="l">DreamDojo</td><td class="best">71.43</td><td class="best">60.00</td><td>50.00</td><td class="best">50.00</td><td class="best">57.86</td></tr>
+                  <tr><th class="method">Across-delay Avg.</th><td class="l">Cosmos</td><td>70.65</td><td>49.70</td><td>56.95</td><td>46.33</td><td>55.91</td></tr>
+                  <tr class="ours"><th class="method">Across-delay Avg.</th><td class="l">DreamDojo</td><td class="best">72.77</td><td class="best">52.27</td><td class="best">59.17</td><td class="best">49.50</td><td class="best">58.43</td></tr>
+                  <tr class="group"><th colspan="7">Adapted VLA (WM4VLA+)</th></tr>
+                  <tr><th class="method">d = 1</th><td class="l">Cosmos</td><td>77.98</td><td class="best">58.48</td><td>74.44</td><td class="best">57.33</td><td>67.06</td></tr>
+                  <tr class="plus"><th class="method">d = 1</th><td class="l">DreamDojo</td><td class="best">79.29</td><td>58.18</td><td class="best">78.33</td><td>56.00</td><td class="best">67.95</td></tr>
+                  <tr><th class="method">d = 2</th><td class="l">Cosmos</td><td>75.00</td><td class="best">61.82</td><td class="best">67.78</td><td class="best">58.00</td><td class="best">65.65</td></tr>
+                  <tr class="plus"><th class="method">d = 2</th><td class="l">DreamDojo</td><td class="best">77.14</td><td>57.27</td><td>66.67</td><td>50.00</td><td>62.77</td></tr>
+                  <tr><th class="method">d = 3</th><td class="l">Cosmos</td><td>71.55</td><td>51.52</td><td>65.56</td><td class="best">55.33</td><td class="best">60.99</td></tr>
+                  <tr class="plus"><th class="method">d = 3</th><td class="l">DreamDojo</td><td class="best">77.50</td><td class="best">53.64</td><td class="best">70.00</td><td>38.00</td><td>59.78</td></tr>
+                  <tr><th class="method">d = 4</th><td class="l">Cosmos</td><td>72.74</td><td>51.52</td><td>65.56</td><td class="best">46.00</td><td>58.95</td></tr>
+                  <tr class="plus"><th class="method">d = 4</th><td class="l">DreamDojo</td><td class="best">75.00</td><td class="best">52.73</td><td class="best">76.67</td><td>38.00</td><td class="best">60.60</td></tr>
+                  <tr><th class="method">Across-delay Avg.</th><td class="l">Cosmos</td><td>74.32</td><td class="best">55.83</td><td>68.33</td><td class="best">54.17</td><td class="best">63.17</td></tr>
+                  <tr class="plus"><th class="method">Across-delay Avg.</th><td class="l">DreamDojo</td><td class="best">77.23</td><td>55.46</td><td class="best">72.92</td><td>45.50</td><td>62.78</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Tab 4: GR00T-N1.6 -->
+          <div class="tab-panel" id="panel-gr00t" role="tabpanel" aria-labelledby="tab-gr00t" hidden>
+            <h4>Generalization Across VLA Backbones: GR00T-N1.6</h4>
+            <p>Replacing π<sub>0.5</sub> with the architecturally distinct GR00T-N1.6 diffusion-transformer policy over seeds 0, 1, and 2. WM4VLA+ and WM4VLA occupy the top two ranks at every delay, beating VLASH by 7.70 to 14.94 percentage points.</p>
+            <div class="table-wrap">
+              <table id="tbl-gr00t">
+                <thead>
+                  <tr>
+                    <th class="l" scope="col">Method</th>
+                    <th scope="col">Easy</th>
+                    <th scope="col">Med.</th>
+                    <th scope="col">Hard</th>
+                    <th scope="col">V. Hard</th>
+                    <th scope="col">Macro Avg. ↑</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr data-delay="0"><th class="method">Base policy (no delay)</th><td>72.50</td><td>50.91</td><td>41.67</td><td>44.00</td><td>52.27</td></tr>
+                </tbody>
+                <tbody data-delay="1">
+                  <tr class="group"><th colspan="6">VLA Inference Delay d = 1</th></tr>
+                  <tr><th class="method">RTC</th><td>58.10</td><td>16.97</td><td>12.22</td><td>15.33</td><td>25.66</td></tr>
+                  <tr><th class="method">VLASH</th><td>63.81</td><td>20.30</td><td>20.00</td><td>23.33</td><td>31.86</td></tr>
+                  <tr class="ours"><th class="method">WM4VLA</th><td>64.64</td><td class="best">40.00</td><td>32.22</td><td class="best">48.00</td><td>46.22</td></tr>
+                  <tr class="plus"><th class="method">WM4VLA+</th><td class="best">67.86</td><td>33.33</td><td class="best">40.00</td><td>46.00</td><td class="best">46.80</td></tr>
+                </tbody>
+                <tbody data-delay="2">
+                  <tr class="group"><th colspan="6">VLA Inference Delay d = 2</th></tr>
+                  <tr><th class="method">RTC</th><td>59.88</td><td>17.88</td><td>14.45</td><td>14.00</td><td>26.55</td></tr>
+                  <tr><th class="method">VLASH</th><td>64.16</td><td>21.82</td><td>20.55</td><td>34.67</td><td>35.30</td></tr>
+                  <tr class="ours"><th class="method">WM4VLA</th><td>61.55</td><td class="best">38.79</td><td>36.11</td><td>44.67</td><td>45.28</td></tr>
+                  <tr class="plus"><th class="method">WM4VLA+</th><td class="best">65.71</td><td>34.55</td><td class="best">40.00</td><td class="best">47.33</td><td class="best">46.90</td></tr>
+                </tbody>
+                <tbody data-delay="3">
+                  <tr class="group"><th colspan="6">VLA Inference Delay d = 3</th></tr>
+                  <tr><th class="method">RTC</th><td>56.07</td><td>15.15</td><td>6.11</td><td>17.33</td><td>23.67</td></tr>
+                  <tr><th class="method">VLASH</th><td class="best">64.76</td><td>16.36</td><td>20.56</td><td>38.67</td><td>35.09</td></tr>
+                  <tr class="ours"><th class="method">WM4VLA</th><td>61.79</td><td class="best">36.66</td><td class="best">31.67</td><td>34.67</td><td>41.20</td></tr>
+                  <tr class="plus"><th class="method">WM4VLA+</th><td>62.86</td><td>35.76</td><td>30.56</td><td class="best">42.00</td><td class="best">42.79</td></tr>
+                </tbody>
+                <tbody data-delay="4">
+                  <tr class="group"><th colspan="6">VLA Inference Delay d = 4</th></tr>
+                  <tr><th class="method">RTC</th><td>55.83</td><td>16.97</td><td>10.42</td><td>12.00</td><td>23.80</td></tr>
+                  <tr><th class="method">VLASH</th><td>61.79</td><td>17.88</td><td>20.55</td><td>41.33</td><td>35.39</td></tr>
+                  <tr class="ours"><th class="method">WM4VLA</th><td>58.45</td><td>32.72</td><td>30.55</td><td>40.00</td><td>40.43</td></tr>
+                  <tr class="plus"><th class="method">WM4VLA+</th><td class="best">62.14</td><td class="best">33.94</td><td class="best">35.56</td><td class="best">44.00</td><td class="best">43.91</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Tab 5: Design Ablations & Visual-Foresight Baselines -->
+          <div class="tab-panel" id="panel-abl" role="tabpanel" aria-labelledby="tab-abl" hidden>
+            <h4>World-Model Architecture, Conditioning &amp; Visual-Foresight Comparisons</h4>
+            <p>Single-target masked conditioning beats multi-target causal prediction by 9.62 percentage points in downstream control, and world-model PSNR correlates monotonically with VLA success across training checkpoints with Spearman <span class="m">ρ</span> = 1.00.</p>
+
+            <div class="sub-split">
+              <div>
+                <div class="table-wrap">
+                  <table id="tbl-foresight">
+                    <thead>
+                      <tr>
+                        <th class="l" scope="col">Visual-Foresight Baseline (π<sub>0.5</sub>, d=1–4)</th>
+                        <th scope="col">Macro Avg. (%) ↑</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr><th class="method">Jetson-PI</th><td>31.06</td></tr>
+                      <tr><th class="method">AHEAD</th><td>34.39</td></tr>
+                      <tr><th class="method">F2F-AP</th><td>58.92</td></tr>
+                      <tr class="plus"><th class="method">WM4VLA+</th><td class="best">63.17</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th class="l" scope="col">Action Conditioning (Adapted VLA)</th>
+                        <th scope="col">Avg. PSNR</th>
+                        <th scope="col">Avg. SSIM</th>
+                        <th scope="col">V. Hard</th>
+                        <th scope="col">Macro Avg. ↑</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr><th class="method">Multi-target Causal</th><td>33.08 dB</td><td>0.9656</td><td>40.00%</td><td>54.16%</td></tr>
+                      <tr class="plus"><th class="method">Single-target Masked (WM4VLA)</th><td class="best">37.23 dB</td><td class="best">0.9802</td><td class="best">55.00%</td><td class="best">63.78%</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="paper-img-box" style="margin-top:18px">
+                <img src="assets/img/wm_vla_corr.webp" alt="Spearman correlation between world-model PSNR and downstream VLA success across training checkpoints from 4k to 20k iterations" loading="lazy" />
+                <p class="table-note">Checkpoint scaling from 4k to 20k iterations: world-model PSNR rises from 34.51 to 35.45 dB and downstream VLA success increases monotonically from 58.09% to 65.37%, giving Spearman <span class="m">ρ</span> = 1.00 and <span class="m">p</span> = 0.017.</p>
+              </div>
+            </div>
+
+            <div class="paper-img-box">
+              <img src="assets/img/wm_scaling.webp" alt="World-model PSNR and SSIM convergence over training iterations for horizons h=1 through h=6" loading="lazy" />
+              <p class="table-note">Multi-horizon teacher convergence across horizons <span class="m">h</span> ∈ {1, ..., 6}. All six horizons improve concurrently during training while sharing one set of weights.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Real-World Deployment (crisp studio figures and quantitative table, no video). -->
+    <section class="sec" id="real-world" aria-labelledby="rw-title">
+      <div class="wide">
+        <header class="head">
+          <p class="eyebrow">Real World</p>
+          <h2 class="h2" id="rw-title">Dynamic conveyor picking on a Franka Research 3.</h2>
+          <p class="lede">Two RGB camera views, 20 Hz control, chunk length 50, replanning every 16 steps, and both π<sub>0.5</sub> and the accelerated world model running on one NVIDIA RTX 4090.</p>
+        </header>
+
+        <figure class="rw-strip-card">
+          <img src="assets/img/franka_4row.webp" alt="Qualitative real-world conveyor picking rollouts on a Franka Research 3 robot comparing Sync, Naive Async, RTC, and WM4VLA from left to right" loading="lazy" />
+          <figcaption>Qualitative real-world rollouts progressing from left to right. Sync stalls while the target ball passes, Naive Async acts on stale frames, and RTC lacks a fresh visual boundary estimate. WM4VLA forecasts both camera views at the execution boundary and grasps the moving ball cleanly.</figcaption>
+        </figure>
+
+        <div class="rw-grid">
+          <div class="rw-card-box">
+            <div>
+              <h3>End-effector motion and completion speed</h3>
+              <p class="rw-sub">Translation and rotation over successful trials. Breaks mark gaps above 75 ms from Sync pauses, shaded bands cover the 10th to 90th percentiles, and dashed lines mark completion.</p>
+            </div>
+            <img class="rw-traj-img" src="assets/img/trajectory_comparison.webp" alt="End-effector translation and rotation trajectories over time for Sync, Naive Async, RTC, and WM4VLA" loading="lazy" />
+          </div>
+
+          <div class="rw-card-box">
+            <div>
+              <h3>50-trial hardware benchmark</h3>
+              <p class="rw-sub">Success rate over 50 trials per method and mean completion time across successful trials on one RTX 4090.</p>
+
+              <div class="rw-kpis">
+                <div class="rw-kpi is-blue">
+                  <strong>62%</strong>
+                  <span>WM4VLA success</span>
+                </div>
+                <div class="rw-kpi">
+                  <strong>18.04 s</strong>
+                  <span>Fastest completion</span>
+                </div>
+                <div class="rw-kpi">
+                  <strong>+10 pp</strong>
+                  <span>Over RTC baseline</span>
+                </div>
+              </div>
+
+              <div class="rw-mini-bars" aria-hidden="true">
+                <div class="rw-bar-item">
+                  <span>Sync</span>
+                  <div class="rw-bar-track"><i style="width:46%"></i></div>
+                  <span class="rw-bar-val">46% · 26.15 s</span>
+                </div>
+                <div class="rw-bar-item">
+                  <span>Naive Async</span>
+                  <div class="rw-bar-track"><i style="width:40%"></i></div>
+                  <span class="rw-bar-val">40% · 25.36 s</span>
+                </div>
+                <div class="rw-bar-item">
+                  <span>RTC</span>
+                  <div class="rw-bar-track"><i style="width:52%"></i></div>
+                  <span class="rw-bar-val">52% · 19.72 s</span>
+                </div>
+                <div class="rw-bar-item is-ours">
+                  <span>WM4VLA</span>
+                  <div class="rw-bar-track"><i style="width:62%"></i></div>
+                  <span class="rw-bar-val">62% · 18.04 s</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="l" scope="col">Method</th>
+                    <th scope="col">Success Rate ↑</th>
+                    <th scope="col">Completion Time (s) ↓</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><th class="method">Sync</th><td>23/50 (46%)</td><td>26.15</td></tr>
+                  <tr><th class="method">Naive Async</th><td>20/50 (40%)</td><td>25.36</td></tr>
+                  <tr><th class="method">RTC</th><td>26/50 (52%)</td><td>19.72</td></tr>
+                  <tr class="ours"><th class="method">WM4VLA</th><td class="best">31/50 (62%)</td><td class="best">18.04</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. BibTeX citation. -->
+    <section class="sec band cite-sec" id="cite" aria-labelledby="cite-title">
+      <div class="paper">
+        <h2 class="h3 cite-heading" id="cite-title">BibTeX</h2>
+        <div class="bib">
+          <div class="bib-head"><span>Citation</span><button class="copy" type="button" id="copyBib">Copy</button></div>
+          <pre id="bibText">@inproceedings{ji2027wm4vla,
+  title     = {Real-Time VLAs with World Model Foresight},
+  author    = {Kangye Ji and Lei Bai and Huanan Liu and Ye Li and Hanyun Cui and Liuyang Song and Chenglei Wu and Hongbo Zhang and Yuan Meng and Zhi Wang},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence (AAAI)},
+  year      = {2027}
+}</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wide">
+      <span>© 2027 WM4VLA authors</span>
+      <div class="foot-links">
+        <a href="https://github.com/ky-ji/WM4VLA" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="mailto:jky25@mails.tsinghua.edu.cn">Contact</a>
+        <a href="#top">Back to top ↑</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/common.js"></script>
+  <script src="js/hero-scene.js"></script>
+  <script src="js/fig-misalign.js"></script>
+  <script src="js/fig-schedule.js"></script>
+  <script src="js/fig-horizon.js"></script>
+  <script src="js/fig-latency.js"></script>
+  <script src="js/fig-results.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
