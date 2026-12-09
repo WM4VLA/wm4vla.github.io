@@ -8,6 +8,7 @@
   const hero = document.getElementById('top');
   const canvas = document.getElementById('heroCanvas');
   const toggle = document.getElementById('heroToggle');
+  const logoPlanes = [1, 2, 3].map((k) => [...document.querySelectorAll(`[data-wm-plane="${k}"]`)]);
   if (!hero || !canvas) return;
   const media = canvas.parentElement;
   const ctx = canvas.getContext('2d');
@@ -129,6 +130,18 @@
       ctx.beginPath(); ctx.moveTo(x - nx * half, y - ny * half); ctx.lineTo(x + nx * half, y + ny * half); ctx.stroke();
     }
     ctx.globalCompositeOperation = 'source-over';
+
+    // Gentle reciprocating vertical wave across the three overlapping Horizon Blue logo planes.
+    const w = t * 2.05;
+    const offsets = [
+      12.5 * Math.sin(w),
+      12.5 * Math.sin(w - 1.05),
+      12.5 * Math.sin(w - 2.10),
+    ];
+    for (let i = 0; i < 3; i++) {
+      const tr = `translate(0 ${offsets[i].toFixed(2)})`;
+      for (const el of logoPlanes[i]) el.setAttribute('transform', tr);
+    }
   }
 
   function frame(now) {
