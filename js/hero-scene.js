@@ -157,8 +157,8 @@
 })();
 
 // Endless Horizon Frame Stream for #heroLogoSvg and #navLogoSvg:
-// New future frames materialize continuously at the upper-right horizon, glide through the
-// luminous glacial crystal alignment window, and recede/dissolve into the lower-left past (0.0000 seam).
+// True C1-Hermite constant-velocity laminar flow at native sub-pixel display refresh (120Hz/60Hz),
+// energy-conserving sin^2/cos^2 quadrature opacity, and 0.0000-pixel loop seam continuity.
 (function () {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const hero = document.getElementById('top');
@@ -173,54 +173,76 @@
   const V2 = to420([[369.5, 300.1], [664.8, 411.5], [653.5, 722.9], [358.2, 611.5]]);
   const V3 = [2, 3, 0, 1].map((i) => [420 - V1[i][0], 420 - V1[i][1]]);
   const mean = (v) => v.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);
-  const m1 = mean(V1), m2 = mean(V2), m3 = mean(V3);
-  const extrap = (v, m, step, sc) => {
-    const c = [m[0] + 0.88 * step[0], m[1] + 0.88 * step[1]];
-    return v.map(([x, y]) => [c[0] + (x - m[0]) * sc, c[1] + (y - m[1]) * sc]);
+  const M1 = mean(V1), M2 = mean(V2), M3 = mean(V3);
+  const STEP = [M3[0] - M2[0], M3[1] - M2[1]];
+  const makeExt = (ve, me, sgn) => {
+    const cx = me[0] + sgn * 0.90 * STEP[0], cy = me[1] + sgn * 0.90 * STEP[1];
+    return ve.map(([x, y]) => [cx + (x - me[0]) * 0.88, cy + (y - me[1]) * 0.88]);
   };
-  const V0 = extrap(V1, m1, [m1[0] - m2[0], m1[1] - m2[1]], 0.76);
-  const V4 = extrap(V3, m3, [m3[0] - m2[0], m3[1] - m2[1]], 0.76);
+  const V0 = makeExt(V1, M1, -1), V4 = makeExt(V3, M3, 1);
 
-  const SLOTS_V = [V0, V1, V2, V3, V4];
-  const SLOTS_R = [40.57 * 0.76, 40.57, 44.76, 40.57, 40.57 * 0.76];
-  const SLOTS_C = [[216, 236, 252], [186, 216, 239], [106, 166, 208], [38, 104, 168], [84, 164, 235]];
+  const KV = [V0, V1, V2, V3, V4];
+  const KR = [40.57 * 0.88, 40.57, 44.76, 40.57, 40.57 * 0.88];
+  const KC = [[96, 166, 222], [188, 218, 240], [108, 168, 210], [38, 104, 168], [24, 82, 146]];
+
+  // Precompute C1 Catmull-Rom / cubic Hermite polynomial coefficients on u in [0, 4]
+  function buildSpline1D(arr) {
+    const tang = (k) => (k === 0 ? arr[1] - arr[0] : k === 4 ? arr[4] - arr[3] : 0.5 * (arr[k + 1] - arr[k - 1]));
+    return [0, 1, 2, 3].map((i) => {
+      const p0 = arr[i], p1 = arr[i + 1], m0 = tang(i), m1 = tang(i + 1);
+      return [2 * p0 + m0 - 2 * p1 + m1, -3 * p0 - 2 * m0 + 3 * p1 - m1, m0, p0];
+    });
+  }
+  const evalSp = (sp, i, t) => { const c = sp[i]; return ((c[0] * t + c[1]) * t + c[2]) * t + c[3]; };
+
+  const SX = [0, 1, 2, 3].map((vi) => buildSpline1D(KV.map((v) => v[vi][0])));
+  const SY = [0, 1, 2, 3].map((vi) => buildSpline1D(KV.map((v) => v[vi][1])));
+  const SR = buildSpline1D(KR);
+  const SC = [0, 1, 2].map((ci) => buildSpline1D(KC.map((c) => c[ci])));
 
   function quadD(v, r) {
     let out = '';
     for (let i = 0; i < 4; i++) {
-      const p0 = v[(i + 3) % 4], p1 = v[i], p2 = v[(i + 1) % 4];
+      const p0 = v[(i + 3) & 3], p1 = v[i], p2 = v[(i + 1) & 3];
       let u1x = p0[0] - p1[0], u1y = p0[1] - p1[1], u2x = p2[0] - p1[0], u2y = p2[1] - p1[1];
       const L1 = Math.hypot(u1x, u1y), L2 = Math.hypot(u2x, u2y);
       u1x /= L1; u1y /= L1; u2x /= L2; u2y /= L2;
       const hth = 0.5 * Math.acos(Math.max(-0.999, Math.min(0.999, u1x * u2x + u1y * u2y)));
-      const d = Math.min(r / Math.tan(hth), 0.48 * L1, 0.48 * L2), reff = (d * Math.tan(hth)).toFixed(2);
+      const tanH = Math.tan(hth);
+      const d = Math.min(r / tanH, 0.48 * L1, 0.48 * L2), reff = (d * tanH).toFixed(2);
       out += `${i ? ' L' : 'M'} ${(p1[0] + u1x * d).toFixed(2)} ${(p1[1] + u1y * d).toFixed(2)} A ${reff} ${reff} 0 0 1 ${(p1[0] + u2x * d).toFixed(2)} ${(p1[1] + u2y * d).toFixed(2)}`;
     }
     return out + ' Z';
   }
-  const hex = (a, b, f) => '#' + [0, 1, 2].map((i) => Math.round((1 - f) * a[i] + f * b[i]).toString(16).padStart(2, '0')).join('');
-  function slotAt(u) {
-    const i = Math.min(3, Math.max(0, u | 0)), f = u - i, sf = f * f * (3 - 2 * f);
-    const v = SLOTS_V[i].map((p, k) => [(1 - sf) * p[0] + sf * SLOTS_V[i + 1][k][0], (1 - sf) * p[1] + sf * SLOTS_V[i + 1][k][1]]);
-    return { d: quadD(v, (1 - sf) * SLOTS_R[i] + sf * SLOTS_R[i + 1]), c: hex(SLOTS_C[i], SLOTS_C[i + 1], sf) };
+  const rgbHex = (r, g, b) => '#' + [r, g, b].map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0')).join('');
+  const lerpHex = (a, b, f) => rgbHex((1 - f) * a[0] + f * b[0], (1 - f) * a[1] + f * b[1], (1 - f) * a[2] + f * b[2]);
+
+  const tmpV = [[0, 0], [0, 0], [0, 0], [0, 0]];
+  function slotC1(u) {
+    const uc = Math.max(0, Math.min(4, u));
+    const i = uc >= 3 ? 3 : (uc | 0), t = uc - i;
+    for (let vi = 0; vi < 4; vi++) {
+      tmpV[vi][0] = evalSp(SX[vi], i, t);
+      tmpV[vi][1] = evalSp(SY[vi], i, t);
+    }
+    return {
+      d: quadD(tmpV, evalSp(SR, i, t)),
+      c: rgbHex(evalSp(SC[0], i, t), evalSp(SC[1], i, t), evalSp(SC[2], i, t)),
+    };
   }
 
-  // Precompute 120-step seamless loop LUT (<0.3 ms)
-  const N = 120, LUT = new Array(N);
-  for (let k = 0; k < N; k++) {
-    const p = k / N, sf = p * p * (3 - 2 * p);
-    const s0 = slotAt(1 - p), s1 = slotAt(2 - p), s2 = slotAt(3 - p), s3 = slotAt(4 - p);
-    const a0 = Math.pow(Math.cos(p * Math.PI * 0.5), 1.2), a3 = Math.pow(Math.sin(p * Math.PI * 0.5), 1.2);
-    const pulse = 0.5 + 0.5 * Math.cos(2 * Math.PI * p);
-    LUT[k] = {
+  function evalStream(p) {
+    const s0 = slotC1(1 - p), s1 = slotC1(2 - p), s2 = slotC1(3 - p), s3 = slotC1(4 - p);
+    const ca = Math.cos(p * Math.PI * 0.5), sa = Math.sin(p * Math.PI * 0.5);
+    const a0 = ca * ca, a3 = sa * sa;
+    return {
       d0: s0.d, d1: s1.d, d2: s2.d, d3: s3.d,
       c0: s0.c, c1: s1.c, c2: s2.c, c3: s3.c,
-      a0: a0.toFixed(3), a3: a3.toFixed(3),
-      r0: (0.26 * a0).toFixed(3), r3: (0.26 * a3).toFixed(3),
-      ov01: hex([64, 125, 173], [115, 168, 206], sf),
-      ov12: hex([29, 86, 145], [64, 125, 173], sf),
-      ov23: hex([46, 116, 184], [29, 86, 145], sf),
-      core: hex([226, 241, 253], [255, 255, 255], pulse),
+      a0: a0.toFixed(4), a3: a3.toFixed(4),
+      r0: (0.24 * a0).toFixed(4), r3: (0.24 * a3).toFixed(4),
+      ov01: lerpHex([66, 127, 175], [108, 165, 208], a3),
+      ov12: lerpHex([27, 84, 143], [66, 127, 175], a3),
+      ov23: lerpHex([18, 62, 114], [27, 84, 143], a3),
     };
   }
 
@@ -244,7 +266,7 @@
     b.b1.setAttribute('fill', f.c1); b.b2.setAttribute('fill', f.c2); b.b3.setAttribute('fill', f.c3);
     b.g01.setAttribute('opacity', f.a0); b.ov01.setAttribute('fill', f.ov01);
     b.ov12.setAttribute('fill', f.ov12); b.ov23.setAttribute('fill', f.ov23);
-    b.gc0.setAttribute('opacity', f.a0); b.core0.setAttribute('fill', f.core); b.core1.setAttribute('fill', f.core);
+    b.gc0.setAttribute('opacity', f.a0);
     b.g3.setAttribute('opacity', f.a3);
     b.r0.setAttribute('stroke-opacity', f.r0); b.r3.setAttribute('stroke-opacity', f.r3);
   }
@@ -263,10 +285,8 @@
       const navOn = navBind && nav && (nav.classList.contains('scrolled') || nav.classList.contains('open'));
       if (heroOn || navOn) {
         clock += dt;
-        const raw = (clock * 0.58) % 1;
-        // C^inf rhythmic velocity wave: never halts, glides gracefully through alignment & accelerates next horizon
-        const p = (raw + 0.085 * Math.sin(2 * Math.PI * raw) + 1) % 1;
-        const f = LUT[Math.min(N - 1, (p * N) | 0)];
+        // Pure constant-velocity laminar horizon flow (0.46 Hz = ~2.17s per frame arrival, zero stop-and-go lurch)
+        const f = evalStream((clock * 0.46) % 1);
         if (heroOn) applyFrame(heroBind, f);
         if (navOn) applyFrame(navBind, f);
       }
