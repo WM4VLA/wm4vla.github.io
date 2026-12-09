@@ -1,249 +1,157 @@
-// Full-bleed dark editorial Hero canvas: live world-model foresight optics.
-// Renders a calm, calibrated temporal field on the right half of the obsidian hero:
-// moving target trajectories, a glowing #0071e3 predictive foresight beam from t - h to t,
-// and smooth execution-aligned robotic trajectory arcs converging on the future state.
-// Zero video files; pauses cleanly when off-screen or toggled.
+// Hero cover overlay: a light optical layer drawn over the photograph, registered to it in image
+// pixels (1920 x 1080) through the same object-fit: cover mapping. It adds a breathing glow and a
+// slow meridian shimmer on the forecast ball, a pulse that travels the foresight arc from the tennis
+// ball, and horizon ticks along the belt. The canvas sits inside .hero-media, so the slow zoom and
+// the scroll parallax move it together with the photograph. The round button at the bottom right
+// pauses both the overlay and the zoom.
 (function () {
   const hero = document.getElementById('top');
   const canvas = document.getElementById('heroCanvas');
   const toggle = document.getElementById('heroToggle');
-  const logoPlanes = [1, 2, 3].map((k) => [...document.querySelectorAll(`[data-wm-plane="${k}"]`)]);
   if (!hero || !canvas) return;
-
+  const media = canvas.parentElement;
   const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const IW = 1920, IH = 1080;
+  // Features of assets/img/hero-cover.webp in image pixels.
+  const BALL = { x: 1461, y: 791, r: 61 };
+  const HOLO = { x: 1707, y: 741, r: 55 };
+  const ARC = [[1500, 740], [1596, 607], [1676, 677]];          // quadratic: from the ball, over, into the forecast
+  const TICKS = { from: [1556, 842], to: [1898, 757], n: 9 };   // along the belt, ahead of the ball
+
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let wanted = !reduced;
-  let visible = true;
-  let raf = 0;
-  let t = 1.6;
-  let last = 0;
-  let W = 0, H = 0, dpr = 1;
+  const pinned = /fig-[a-z]+=/.test(location.hash);
+  let wanted = !reduced && !pinned, visible = true, raf = 0, last = 0, clock = 2.4;
+  let W = 0, H = 0, dpr = 1, k = 1, ox = 0, oy = 0;
 
   function resize() {
-    const r = hero.getBoundingClientRect();
-    W = Math.max(320, r.width);
-    H = Math.max(400, r.height);
+    const r = media.getBoundingClientRect();
+    // The zoom animation scales the box, so read the layout size instead.
+    W = media.offsetWidth || r.width; H = media.offsetHeight || r.height;
+    if (!W || !H) return;
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const pos = parseFloat(getComputedStyle(hero).getPropertyValue('--hero-pos')) || 62;
+    k = Math.max(W / IW, H / IH);
+    ox = (W - IW * k) * pos / 100;
+    oy = (H - IH * k) * 0.5;
     draw();
   }
 
+  const quad = (u) => {
+    const a = 1 - u;
+    return [a * a * ARC[0][0] + 2 * a * u * ARC[1][0] + u * u * ARC[2][0], a * a * ARC[0][1] + 2 * a * u * ARC[1][1] + u * u * ARC[2][1]];
+  };
+  const smooth = u => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
+
   function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
+    // From here on, coordinates are image pixels.
+    ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * ox, dpr * oy);
+    ctx.globalCompositeOperation = 'lighter';
+    const t = clock, breath = 0.5 + 0.5 * Math.sin(t * 1.15);
 
-    // Deep obsidian base with subtle cool studio radial depth
-    const bg = ctx.createRadialGradient(W * 0.72, H * 0.36, 20, W * 0.65, H * 0.45, Math.max(W, H) * 0.85);
-    bg.addColorStop(0, '#121d33');
-    bg.addColorStop(0.45, '#0c111d');
-    bg.addColorStop(1, '#080a10');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
-
-    // Subtle calibrated grid on the right optical stage
-    const isNarrow = W < 860;
-    const ox = isNarrow ? W * 0.5 : W * 0.68;
-    const oy = isNarrow ? H * 0.27 : H * 0.44;
-    const spanX = isNarrow ? W * 0.44 : Math.min(W * 0.31, 440);
-    const spanY = isNarrow ? H * 0.16 : Math.min(H * 0.26, 230);
-
-    // Fine vertical time-step rails
+    // Breathing glow on the forecast ball and its pool of light on the belt.
+    let g = ctx.createRadialGradient(HOLO.x, HOLO.y, HOLO.r * 0.2, HOLO.x, HOLO.y, HOLO.r * 3.1);
+    g.addColorStop(0, `rgba(70, 160, 255, ${(0.10 + 0.11 * breath).toFixed(3)})`);
+    g.addColorStop(0.42, `rgba(0, 113, 227, ${(0.05 + 0.05 * breath).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(0, 113, 227, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(HOLO.x - HOLO.r * 3.2, HOLO.y - HOLO.r * 3.2, HOLO.r * 6.4, HOLO.r * 6.4);
     ctx.save();
-    const cols = 10;
-    for (let i = -cols; i <= cols; i++) {
-      const x = ox + (i / cols) * spanX * 1.45;
-      const dist = Math.abs(i / cols);
-      ctx.strokeStyle = `rgba(156, 200, 244, ${(0.065 * (1 - dist * 0.7)).toFixed(3)})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(x, oy - spanY * 1.35);
-      ctx.lineTo(x, oy + spanY * 1.35);
-      ctx.stroke();
-    }
-    const rows = 5;
-    for (let j = -rows; j <= rows; j++) {
-      const y = oy + (j / rows) * spanY * 1.25;
-      const dist = Math.abs(j / rows);
-      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.045 * (1 - dist * 0.75)).toFixed(3)})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(ox - spanX * 1.45, y);
-      ctx.lineTo(ox + spanX * 1.45, y);
-      ctx.stroke();
-    }
-
-    // Conveyor motion ribbon (subtle tilted perspective wave)
-    const cycle = (t * 0.22) % 1;
-    const pastU = -0.58 + cycle * 0.72;
-    const horizonOffset = 0.46; // h steps ahead
-    const futureU = pastU + horizonOffset;
-
-    const ptX = u => ox + u * spanX;
-    const ptY = u => oy + Math.sin(u * 2.2 + t * 0.45) * (spanY * 0.24) - u * (spanY * 0.16);
-
-    // Draw background flow trajectories (multi-horizon latent manifold)
-    for (let k = -2; k <= 2; k++) {
-      const off = k * 24;
-      ctx.beginPath();
-      for (let s = 0; s <= 64; s++) {
-        const u = -1.15 + (s / 64) * 2.3;
-        const x = ptX(u);
-        const y = ptY(u) + off + Math.cos(u * 3.1 - t * 0.5 + k) * 6;
-        if (s === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      const isCenter = k === 0;
-      ctx.strokeStyle = isCenter ? 'rgba(156, 200, 244, 0.34)' : `rgba(156, 200, 244, ${(0.09 - Math.abs(k) * 0.02).toFixed(3)})`;
-      ctx.lineWidth = isCenter ? 1.6 : 1;
-      ctx.stroke();
-    }
-
-    // Past observation node o_{t-h} and predicted execution-time node o_hat_t
-    const px = ptX(pastU), py = ptY(pastU);
-    const fx = ptX(futureU), fy = ptY(futureU);
-
-    // Foresight projection cone between o_{t-h} and o_hat_t
-    const coneGrad = ctx.createLinearGradient(px, py, fx, fy);
-    coneGrad.addColorStop(0, 'rgba(0, 113, 227, 0.04)');
-    coneGrad.addColorStop(0.55, 'rgba(0, 113, 227, 0.20)');
-    coneGrad.addColorStop(1, 'rgba(156, 200, 244, 0.32)');
-    ctx.beginPath();
-    ctx.moveTo(px, py);
-    ctx.lineTo(fx, fy - 42);
-    ctx.lineTo(fx, fy + 42);
-    ctx.closePath();
-    ctx.fillStyle = coneGrad;
-    ctx.fill();
-
-    // Glowing predictive arc from o_{t-h} directly skipping to o_hat_t
-    const arcGrad = ctx.createLinearGradient(px, py, fx, fy);
-    arcGrad.addColorStop(0, 'rgba(255, 255, 255, 0.45)');
-    arcGrad.addColorStop(0.5, '#3898FF');
-    arcGrad.addColorStop(1, '#9CC8F4');
-    ctx.beginPath();
-    ctx.moveTo(px, py);
-    ctx.quadraticCurveTo((px + fx) * 0.5, Math.min(py, fy) - spanY * 0.42, fx, fy);
-    ctx.strokeStyle = arcGrad;
-    ctx.lineWidth = 2.4;
-    ctx.stroke();
-
-    // Traveling photon pulse along the skip-dynamics arc
-    const pPhase = (t * 0.85) % 1;
-    const qx = (1 - pPhase) * (1 - pPhase) * px + 2 * (1 - pPhase) * pPhase * ((px + fx) * 0.5) + pPhase * pPhase * fx;
-    const qy = (1 - pPhase) * (1 - pPhase) * py + 2 * (1 - pPhase) * pPhase * (Math.min(py, fy) - spanY * 0.42) + pPhase * pPhase * fy;
-    const pulseG = ctx.createRadialGradient(qx, qy, 1, qx, qy, 16);
-    pulseG.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-    pulseG.addColorStop(0.35, 'rgba(56, 152, 255, 0.7)');
-    pulseG.addColorStop(1, 'rgba(0, 113, 227, 0)');
-    ctx.fillStyle = pulseG;
-    ctx.beginPath();
-    ctx.arc(qx, qy, 16, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Downstream VLA action chunk spline leaving o_hat_t
-    ctx.beginPath();
-    ctx.moveTo(fx, fy);
-    const ex = ptX(futureU + 0.44), ey = ptY(futureU + 0.44) - 18;
-    ctx.bezierCurveTo(fx + 56, fy - 4, ex - 44, ey + 18, ex, ey);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
-    ctx.setLineDash([5, 5]);
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Past node o_{t-h}
-    ctx.beginPath();
-    ctx.arc(px, py, 5, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(px, py, 13, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    // Execution-time target node o_hat_t with concentric sonar rings
-    const ringR = 16 + ((t * 18) % 24);
-    const ringOp = Math.max(0, 1 - (ringR - 16) / 24);
-    ctx.beginPath();
-    ctx.arc(fx, fy, ringR, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(56, 152, 255, ${(ringOp * 0.55).toFixed(3)})`;
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-
-    const halo = ctx.createRadialGradient(fx, fy, 2, fx, fy, 42);
-    halo.addColorStop(0, 'rgba(56, 152, 255, 0.55)');
-    halo.addColorStop(0.5, 'rgba(0, 113, 227, 0.18)');
-    halo.addColorStop(1, 'rgba(0, 113, 227, 0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(fx, fy, 42, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(fx, fy, 7.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fill();
-    ctx.lineWidth = 2.6;
-    ctx.strokeStyle = '#0071E3';
-    ctx.stroke();
-
-    // Minimal monospace optical telemetry labels on desktop
-    if (!isNarrow) {
-      ctx.font = '500 11.5px "JetBrains Mono", monospace';
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
-      ctx.fillText('o(t - h)', px - 26, py + 28);
-      ctx.fillStyle = 'rgba(156, 200, 244, 0.92)';
-      ctx.fillText('ô(t) · 31.3 ms', fx - 34, fy + 32);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-      ctx.fillText('U(t) · 63.7 ms', ex - 22, ey - 14);
-    }
-
+    ctx.translate(HOLO.x - 6, HOLO.y + HOLO.r + 14);
+    ctx.scale(1, 0.24);
+    g = ctx.createRadialGradient(0, 0, 4, 0, 0, HOLO.r * 2.1);
+    g.addColorStop(0, `rgba(80, 170, 255, ${(0.12 + 0.12 * breath).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(0, 113, 227, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, HOLO.r * 2.1, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    // Gentle reciprocating vertical wave across the three overlapping logo planes
-    const w = t * 2.05;
-    const offsets = [
-      12.5 * Math.sin(w),
-      12.5 * Math.sin(w - 1.05),
-      12.5 * Math.sin(w - 2.10),
-    ];
-    for (let i = 0; i < 3; i++) {
-      const tr = `translate(0 ${offsets[i].toFixed(2)})`;
-      for (const el of logoPlanes[i]) el.setAttribute('transform', tr);
+    // Meridians sweeping across the globe: the forecast turns slowly.
+    ctx.save();
+    ctx.beginPath(); ctx.arc(HOLO.x, HOLO.y, HOLO.r - 1, 0, Math.PI * 2); ctx.clip();
+    ctx.lineWidth = 1.3;
+    for (let i = 0; i < 4; i++) {
+      const ph = t * 0.42 + i * Math.PI / 4;
+      const rx = Math.abs(Math.cos(ph)) * (HOLO.r - 2), face = 0.5 + 0.5 * Math.sin(ph * 2);
+      ctx.strokeStyle = `rgba(150, 205, 255, ${(0.10 + 0.16 * face).toFixed(3)})`;
+      ctx.beginPath(); ctx.ellipse(HOLO.x, HOLO.y, Math.max(0.5, rx), HOLO.r - 2, -0.16, 0, Math.PI * 2); ctx.stroke();
     }
+    ctx.restore();
+    ctx.strokeStyle = `rgba(140, 200, 255, ${(0.14 + 0.2 * breath).toFixed(3)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(HOLO.x, HOLO.y, HOLO.r + 1.5, 0, Math.PI * 2); ctx.stroke();
+
+    // A pulse travels the foresight arc from the tennis ball to its forecast, then rests.
+    const cycle = (t * 0.34) % 1, u = smooth(cycle / 0.62), alive = cycle < 0.7 ? Math.min(1, cycle / 0.05, (0.7 - cycle) / 0.1) : 0;
+    if (alive > 0.01) {
+      ctx.lineCap = 'round';
+      const N = 22, tail = 0.34;
+      for (let i = 0; i < N; i++) {
+        const a = Math.max(0, u - tail * (1 - i / N)), b = Math.max(0, u - tail * (1 - (i + 1) / N));
+        if (b <= a) continue;
+        const [x1, y1] = quad(a), [x2, y2] = quad(b), w = (i + 1) / N;
+        ctx.strokeStyle = `rgba(150, 210, 255, ${(0.5 * w * w * alive).toFixed(3)})`;
+        ctx.lineWidth = 1.2 + 2.2 * w;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      }
+      const [hx, hy] = quad(u);
+      g = ctx.createRadialGradient(hx, hy, 0, hx, hy, 16);
+      g.addColorStop(0, `rgba(235, 246, 255, ${(0.95 * alive).toFixed(3)})`);
+      g.addColorStop(0.3, `rgba(110, 185, 255, ${(0.5 * alive).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(0, 113, 227, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(hx, hy, 16, 0, Math.PI * 2); ctx.fill();
+    }
+    // The forecast brightens as the pulse lands.
+    const land = cycle > 0.56 && cycle < 0.95 ? Math.sin((cycle - 0.56) / 0.39 * Math.PI) : 0;
+    if (land > 0.01) {
+      ctx.strokeStyle = `rgba(170, 220, 255, ${(0.42 * land).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(HOLO.x, HOLO.y, HOLO.r + 4 + 16 * smooth((cycle - 0.56) / 0.39), 0, Math.PI * 2); ctx.stroke();
+    }
+
+    // Horizon ticks on the belt: one per control step, lit in sequence toward the forecast.
+    const dx = TICKS.to[0] - TICKS.from[0], dy = TICKS.to[1] - TICKS.from[1];
+    const nx = 0.86, ny = 0.5;                                   // across the belt in the picture plane
+    const sweep = (t * 0.34 * TICKS.n) % (TICKS.n + 3);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < TICKS.n; i++) {
+      const f = i / (TICKS.n - 1), x = TICKS.from[0] + dx * f, y = TICKS.from[1] + dy * f;
+      const lit = Math.max(0, 1 - Math.abs(sweep - i) / 1.6), major = i === 4;
+      const half = (major ? 11 : 7) * (1 - 0.25 * f);
+      ctx.strokeStyle = `rgba(160, 210, 255, ${(0.10 + 0.5 * lit * lit).toFixed(3)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(x - nx * half, y - ny * half); ctx.lineTo(x + nx * half, y + ny * half); ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
   }
 
   function frame(now) {
-    const dt = last ? Math.min(now - last, 50) / 1000 : 0;
+    clock += last ? Math.min(now - last, 80) / 1000 : 0;
     last = now;
-    t += dt;
     draw();
     raf = requestAnimationFrame(frame);
   }
-
   function sync() {
     const run = wanted && visible && !document.hidden;
-    hero.setAttribute('data-motion', run ? 'playing' : 'paused');
-    if (toggle) toggle.setAttribute('aria-label', run ? 'Pause hero animation' : 'Play hero animation');
     if (run && !raf) { last = 0; raf = requestAnimationFrame(frame); }
     else if (!run && raf) { cancelAnimationFrame(raf); raf = 0; }
+    hero.dataset.motion = wanted ? 'playing' : 'paused';
+    if (toggle) toggle.setAttribute('aria-label', wanted ? 'Pause the cover animation' : 'Play the cover animation');
   }
 
-  if (toggle) {
-    toggle.addEventListener('click', () => {
-      wanted = !wanted;
-      sync();
-    });
-  }
-
-  new IntersectionObserver(([e]) => {
-    visible = e.isIntersecting;
-    sync();
-  }, { threshold: 0.05 }).observe(hero);
-
+  if (toggle) toggle.addEventListener('click', () => { wanted = !wanted; sync(); });
   document.addEventListener('visibilitychange', sync);
-  addEventListener('resize', resize, { passive: true });
+  if (typeof IntersectionObserver === 'function') {
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; sync(); }).observe(hero);
+  }
+  if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(media);
+  else addEventListener('resize', resize);
   resize();
   sync();
 })();

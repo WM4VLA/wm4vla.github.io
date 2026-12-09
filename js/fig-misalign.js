@@ -1,338 +1,300 @@
-// Act 01: Dynamic conveyor picking on one shared clock.
-// Compares Sync (stalls during VLA inference, arrives late), Naive Async (moves continuously
-// but acts on stale visual observation o_{t-d}, misses behind), and WM4VLA (forecasts the
-// execution-time observation o_hat_t in 31.3 ms, then plans aligned chunk U_t to catch the ball).
+// Act 01 figure: two controllers drive the same 7-DoF Panda over one continuously moving conveyor on
+// one shared clock (control steps). The left card switches between Naive Async and Sync and the right
+// card is WM4VLA. Every pose, ball position and status comes from WMKin.sim(mode, t), a pure function
+// of the clock, so the scrubber can move in both directions. The 3D studio is js/wm-robot-scene.js.
+// Without WebGL each card draws a flat SVG view of the same state.
 (function () {
-  const { C, clamp, smooth, lerp, el, attr } = WM;
   const root = document.getElementById('fig-misalign');
-  if (!root) return;
+  const KIN = window.WMKin;
+  if (!root || !KIN || !window.PF) return;
+  const { el, play, clamp, attr } = PF;
+  const K = KIN.K, SPAN = K.SPAN;
+  const STUDIO = window.WMRobotStudio;
 
-  const DURATION = 5.4;
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  // Build one satin metallic 2-link arm + moving green conveyor + yellow target ball per lane.
-  const lanes = {};
-  const laneOrder = ['sync', 'async', 'ours'];
-
-  function buildScene(svg, lane) {
-    const W = 360, H = 225, BELT_Y = 176, BALL_R = 11.5;
-    const SX = 92, SY = 122, L1 = 76, L2 = 74;
-    const id = `ms-${lane}`;
-    const d = el('defs', {}, svg);
-    const grad = (name, stops) => {
-      const g = el('linearGradient', { id: `${id}-${name}`, x1: '0%', y1: '0%', x2: '0%', y2: '100%' }, d);
-      stops.forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, g));
-      return `url(#${id}-${name})`;
-    };
-    const bg = grad('bg', [['0%', '#FFFFFF'], ['100%', lane === 'ours' ? '#F5F9FF' : '#F4F5F7']]);
-    const shell = grad('shell', [['0%', '#FFFFFF'], ['45%', '#EEF2F5'], ['100%', '#B8C4CC']]);
-    const dark = grad('dark', [['0%', '#52626D'], ['100%', '#1E2A32']]);
-    const beltG = grad('belt', [['0%', '#257D53'], ['100%', '#175437']]);
-
-    el('rect', { width: W, height: H, rx: 12, fill: bg }, svg);
-
-    // Subtle workbench backplate
-    el('rect', { x: 12, y: 158, width: W - 24, height: 18, rx: 3, fill: '#E5E8EC' }, svg);
-    // Conveyor belt surface
-    el('rect', { x: 12, y: BELT_Y, width: W - 24, height: 32, rx: 6, fill: beltG }, svg);
-    el('line', { x1: 12, y1: BELT_Y, x2: W - 12, y2: BELT_Y, stroke: '#349B69', 'stroke-width': 1.5 }, svg);
-
-    // Moving belt chevrons
-    const ticksG = el('g', { opacity: 0.28 }, svg);
-    const ticks = Array.from({ length: 11 }, (_, i) =>
-      el('line', { y1: BELT_Y + 6, y2: BELT_Y + 26, stroke: '#FFFFFF', 'stroke-width': 1.4, 'stroke-linecap': 'round' }, ticksG)
-    );
-
-    // Pedestal base
-    el('rect', { x: SX - 16, y: SY + 4, width: 32, height: 48, rx: 7, fill: shell, stroke: '#9BA8B1', 'stroke-width': 1 }, svg);
-    el('rect', { x: SX - 24, y: 150, width: 48, height: 12, rx: 4, fill: dark }, svg);
-
-    // Stale / Forecast overlay markers
-    const ghost = el('g', { opacity: 0 }, svg);
-    el('circle', { r: BALL_R, fill: lane === 'ours' ? 'rgba(0,113,227,0.14)' : 'rgba(134,134,139,0.16)', stroke: lane === 'ours' ? C.blue : C.faint, 'stroke-width': 1.8, 'stroke-dasharray': '4 3' }, ghost);
-    el('rect', { x: -35, y: -44, width: 70, height: 18, rx: 9, fill: 'rgba(255,255,255,0.92)', stroke: lane === 'ours' ? 'rgba(0,113,227,0.22)' : 'rgba(0,0,0,0.08)' }, ghost);
-    WM.rich(ghost, 0, -35, lane === 'ours' ? ['forecast ', WM.sym('ô', 't')] : ['stale ', WM.sym('o', 't−d')], { 'text-anchor': 'middle', 'dominant-baseline': 'central', size: 10, weight: 600, fill: lane === 'ours' ? C.blue : C.muted });
-
-    const beam = el('path', { fill: 'none', stroke: lane === 'ours' ? C.blue : C.faint, 'stroke-width': 1.8, 'stroke-dasharray': '4 3', opacity: 0 }, svg);
-
-    // Target ball
-    const ballShadow = el('ellipse', { ry: 3.4, rx: 11, fill: '#0A281A', opacity: 0.35 }, svg);
-    const ballG = el('g', {}, svg);
-    el('circle', { r: BALL_R, fill: C.ball, stroke: C.ballEdge, 'stroke-width': 1.2 }, ballG);
-    el('ellipse', { cx: -3.5, cy: -4, rx: 3.8, ry: 2.2, fill: '#FFF7C2', opacity: 0.72 }, ballG);
-
-    // 2-link arm
-    const mkLink = len => {
-      const g = el('g', {}, svg);
-      el('rect', { x: 0, y: -9, width: len, height: 18, rx: 9, fill: dark }, g);
-      el('rect', { x: 3, y: -7.5, width: len - 6, height: 15, rx: 7.5, fill: shell, stroke: '#97A5AE', 'stroke-width': 0.8 }, g);
-      el('line', { x1: 11, y1: -3.6, x2: len - 11, y2: -3.6, stroke: '#FFFFFF', 'stroke-width': 1.6, 'stroke-linecap': 'round', opacity: 0.9 }, g);
-      return g;
-    };
-    const link1 = mkLink(L1), link2 = mkLink(L2);
-    const mkJoint = r => {
-      const g = el('g', {}, svg);
-      el('circle', { r, fill: dark }, g);
-      el('circle', { r: r * 0.65, fill: shell }, g);
-      el('circle', { r: r * 0.3, fill: lane === 'ours' ? C.blue : '#5B6A74' }, g);
-      return g;
-    };
-    const j0 = mkJoint(10.5), j1 = mkJoint(9), j2 = mkJoint(7);
-    const grip = el('path', { fill: 'none', stroke: '#22313B', 'stroke-width': 3.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, svg);
-
-    // Outcome pill inside corner
-    const badgeG = el('g', { opacity: 0 }, svg);
-    el('rect', { x: 244, y: 14, width: 102, height: 24, rx: 12, fill: lane === 'ours' ? C.blue : '#1D1D1F' }, badgeG);
-    const badgeTxt = el('text', { x: 295, y: 26, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 11, 'font-weight': 700, fill: '#FFFFFF' }, badgeG);
-    badgeTxt.textContent = lane === 'ours' ? 'Caught cleanly' : lane === 'sync' ? 'Missed (late)' : 'Missed (stale)';
-
-    // Pause indicator ring for Sync
-    const stallTag = el('g', { opacity: 0 }, svg);
-    el('rect', { x: 16, y: 14, width: 126, height: 24, rx: 12, fill: 'rgba(29,29,31,0.08)' }, stallTag);
-    WM.rich(stallTag, 79, 26, lane === 'sync' ? ['Stalled on VLA...'] : lane === 'ours' ? ['WM forecast: 31.3 ms'] : ['Using stale ', WM.sym('o', 't−d')], { 'text-anchor': 'middle', 'dominant-baseline': 'central', size: 10.5, weight: 600, fill: C.ink2 });
-
-    function poseArm(tx, ty, close) {
-      const wx = tx, wy = ty - 26;
-      const dist = Math.min(Math.hypot(wx - SX, wy - SY), L1 + L2 - 1);
-      const a = Math.atan2(wy - SY, wx - SX) - Math.acos(clamp((L1 * L1 + dist * dist - L2 * L2) / (2 * L1 * dist), -1, 1));
-      const ex = SX + L1 * Math.cos(a), ey = SY + L1 * Math.sin(a);
-      const rot = (x1, y1, x2, y2) => (Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI).toFixed(2);
-      attr(link1, 'transform', `translate(${SX} ${SY}) rotate(${rot(SX, SY, ex, ey)})`);
-      attr(link2, 'transform', `translate(${ex.toFixed(1)} ${ey.toFixed(1)}) rotate(${rot(ex, ey, wx, wy)})`);
-      attr(j0, 'transform', `translate(${SX} ${SY})`);
-      attr(j1, 'transform', `translate(${ex.toFixed(1)} ${ey.toFixed(1)})`);
-      attr(j2, 'transform', `translate(${wx.toFixed(1)} ${wy.toFixed(1)})`);
-      const palmY = ty - 14, tipY = ty + 11, spread = lerp(16, 10.2, close);
-      attr(grip, 'd', `M${wx.toFixed(1)} ${wy.toFixed(1)} V${palmY.toFixed(1)} M${(wx - spread).toFixed(1)} ${tipY.toFixed(1)} V${palmY.toFixed(1)} H${(wx + spread).toFixed(1)} V${tipY.toFixed(1)}`);
-    }
-
-    return {
-      update(t) {
-        // Belt ticks glide steadily right
-        const shift = (t * 52) % 34;
-        ticks.forEach((line, i) => {
-          const x = 18 + ((i * 34 + shift) % (W - 36));
-          attr(line, 'x1', x.toFixed(1));
-          attr(line, 'x2', x.toFixed(1));
-        });
-
-        // Ball glides from x=58 to x=316 unless caught by WM4VLA
-        const freeBallX = lerp(58, 326, clamp(t / DURATION));
-        const freeBallY = BELT_Y - BALL_R + 2;
-
-        let armX = 166, armY = 82, close = 0;
-        let bx = freeBallX, by = freeBallY;
-        let ghostOp = 0, gx = freeBallX, gy = freeBallY;
-        let beamOp = 0, beamD = '';
-        let badgeOp = 0, tagOp = 0;
-        let status = 'act', statusText = 'Moving';
-
-        if (lane === 'sync') {
-          // 0..1.1 approach idle; 1.1..2.3 STALL waiting on VLA; 2.3..3.5 descends to old spot; 3.5..end misses
-          const targetX = lerp(58, 326, clamp(1.1 / DURATION));
-          if (t < 1.1) {
-            const f = smooth(t / 1.1);
-            armX = lerp(142, 165, f); armY = lerp(82, 92, f);
-            status = 'act'; statusText = 'Observing';
-          } else if (t < 2.45) {
-            armX = 165; armY = 92; // frozen stall!
-            tagOp = 1;
-            status = 'wait'; statusText = 'Stalled';
-          } else if (t < 3.65) {
-            const f = smooth((t - 2.45) / 1.2);
-            armX = lerp(165, targetX + 34, f);
-            armY = lerp(92, freeBallY - 2, f);
-            close = smooth((t - 3.35) / 0.3);
-            status = 'act'; statusText = 'Late lunge';
-          } else {
-            const f = smooth((t - 3.65) / 0.8);
-            armX = targetX + 34; armY = lerp(freeBallY - 2, 108, f); close = 1;
-            badgeOp = smooth((t - 3.7) / 0.35);
-            status = 'miss'; statusText = 'Missed';
-          }
-        } else if (lane === 'async') {
-          // Continuously moves, but plans from stale image captured at t=1.65 (ball lags behind!)
-          const staleX = lerp(58, 326, clamp(1.65 / DURATION));
-          if (t < 1.65) {
-            const f = smooth(t / 1.65);
-            armX = lerp(142, 174, f); armY = lerp(82, 102, f);
-            status = 'act'; statusText = 'Tracking';
-          } else if (t < 3.25) {
-            const f = smooth((t - 1.65) / 1.6);
-            armX = lerp(174, staleX + 18, f);
-            armY = lerp(102, freeBallY - 2, f);
-            close = smooth((t - 2.95) / 0.3);
-            ghostOp = 0.9; gx = staleX; gy = freeBallY;
-            beamOp = 0.7; beamD = `M${staleX.toFixed(1)} ${(freeBallY - 12).toFixed(1)} Q${((staleX + armX) / 2).toFixed(1)} ${(armY - 28).toFixed(1)} ${armX.toFixed(1)} ${(armY - 10).toFixed(1)}`;
-            tagOp = 1;
-            status = 'wait'; statusText = 'Stale obs';
-          } else {
-            const f = smooth((t - 3.25) / 0.85);
-            armX = staleX + 18; armY = lerp(freeBallY - 2, 102, f); close = 1;
-            ghostOp = Math.max(0, 1 - (t - 3.25) * 1.4); gx = staleX; gy = freeBallY;
-            badgeOp = smooth((t - 3.35) / 0.35);
-            status = 'miss'; statusText = 'Missed';
-          }
-        } else {
-          // WM4VLA: at t=1.35 launches 31.3 ms WM forecast to execution step t_catch=3.05, then VLA executes aligned catch!
-          const catchT = 3.05;
-          const catchX = lerp(58, 326, clamp(catchT / DURATION));
-          const startObsX = lerp(58, 326, clamp(1.35 / DURATION));
-          if (t < 1.35) {
-            const f = smooth(t / 1.35);
-            armX = lerp(142, 178, f); armY = lerp(82, 98, f);
-            status = 'act'; statusText = 'Executing';
-          } else if (t < catchT) {
-            const f = smooth((t - 1.35) / (catchT - 1.35));
-            armX = lerp(178, catchX, f);
-            armY = lerp(98, freeBallY - 1, f);
-            close = smooth((t - (catchT - 0.25)) / 0.25);
-            ghostOp = 0.95; gx = catchX; gy = freeBallY;
-            beamOp = 0.85;
-            beamD = `M${startObsX.toFixed(1)} ${(freeBallY - 10).toFixed(1)} Q${((startObsX + catchX) / 2).toFixed(1)} ${(freeBallY - 56).toFixed(1)} ${catchX.toFixed(1)} ${(freeBallY - 12).toFixed(1)}`;
-            tagOp = t < 2.25 ? 1 : 0;
-            status = t < 2.15 ? 'forecast' : 'act';
-            statusText = t < 2.15 ? 'Forecasting' : 'Aligned plan';
-          } else {
-            const f = smooth((t - catchT) / 1.15);
-            armX = lerp(catchX, catchX + 26, f);
-            armY = lerp(freeBallY - 1, 78, f);
-            close = 1;
-            bx = armX;
-            by = armY + 2;
-            badgeOp = smooth((t - (catchT + 0.25)) / 0.35);
-            status = 'hit'; statusText = 'Caught';
-          }
-        }
-
-        poseArm(armX, armY, close);
-        attr(ballG, 'transform', `translate(${bx.toFixed(1)} ${by.toFixed(1)})`);
-        attr(ballShadow, 'cx', bx.toFixed(1));
-        attr(ballShadow, 'cy', (BELT_Y + 4).toFixed(1));
-        attr(ballShadow, 'opacity', (0.35 * clamp(1 - (freeBallY - by) / 90)).toFixed(2));
-        attr(ghost, 'transform', `translate(${gx.toFixed(1)} ${gy.toFixed(1)})`);
-        attr(ghost, 'opacity', ghostOp.toFixed(2));
-        attr(beam, 'd', beamD);
-        attr(beam, 'opacity', beamOp.toFixed(2));
-        attr(badgeG, 'opacity', badgeOp.toFixed(2));
-        attr(stallTag, 'opacity', tagOp.toFixed(2));
-
-        return { status, statusText };
-      }
-    };
-  }
-
-  // Build the 3 timeline tapes
-  const tapeSpecs = {
-    sync: [
-      { a: 0, b: 0.20, c: '#86868B' },
-      { a: 0.20, b: 0.45, c: '#D2D2D7' }, // stall
-      { a: 0.45, b: 0.68, c: '#86868B' },
-      { a: 0.68, b: 1.0, c: '#D2D2D7' },
-    ],
-    async: [
-      { a: 0, b: 0.30, c: '#A1A1A6' },
-      { a: 0.30, b: 0.60, c: '#86868B' }, // stale
-      { a: 0.60, b: 1.0, c: '#A1A1A6' },
-    ],
-    ours: [
-      { a: 0, b: 0.25, c: '#003A7A' },
-      { a: 0.25, b: 0.40, c: '#0071E3' }, // WM forecast
-      { a: 0.40, b: 0.57, c: '#003A7A' }, // VLA aligned
-      { a: 0.57, b: 1.0, c: '#0071E3' },  // catch & lift
-    ],
+  const BASE = {
+    async: {
+      title: 'Naive Async', sub: 'Keeps moving, plans from a stale frame',
+      aria: 'Naive Async: the arm keeps moving but tracks a stale observation and closes behind the ball',
+      obs: 'o<sub>t−d</sub>', chip: 'Stale obs', tag: 'stale observation',
+    },
+    sync: {
+      title: 'Sync', sub: 'Fresh frame, stalls during VLA inference',
+      aria: 'Sync: the arm freezes during every VLA inference and reaches the belt after the ball has passed',
+      obs: 'o<sub>t</sub>', chip: 'Stall', tag: 'last observation',
+    },
   };
+  let baseMode = 'async';
 
-  const heads = [];
-  laneOrder.forEach(lane => {
-    const card = root.querySelector(`.race-card[data-lane="${lane}"]`);
-    const svg = card.querySelector('svg');
-    const statusEl = card.querySelector('.race-status');
-    lanes[lane] = { scene: buildScene(svg, lane), statusEl };
+  const chevron = '<svg class="race-rail-chev" viewBox="0 0 6 10" aria-hidden="true"><path d="M1 1.5 L4.5 5 L1 8.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const cap = (kind, w, html, cls = '') => `<span class="wm-cap${cls}" data-kind="${kind}" style="--w:${w}"><i></i><span>${html}</span></span>`;
+  const railHtml = lane => lane.ours
+    ? [cap('obs', 0.9, '<span class="m">o<sub>t−h</sub></span>'), cap('wm', 1.5, `WM <small>${K.WM_MS} ms</small>`), cap('vla', 2.3, `VLA <small>${K.VLA_MS} ms</small>`), cap('out', 0.9, '<span class="m">U<sub>t</sub></span>')].join(chevron)
+    : [cap('obs', 0.9, `<span class="m">${BASE[baseMode].obs}</span>`), cap('vla', 2.3, `VLA <small>${K.VLA_MS} ms</small>`), cap('out', 0.9, '<span class="m">U<sub>t</sub></span>')].join(chevron)
+      + cap('chip', 1, BASE[baseMode].chip, ' is-chip');
 
-    const tape = root.querySelector(`.race-tape[data-tape="${lane}"]`);
-    const bars = tape.querySelector('.race-tape-bars');
-    tapeSpecs[lane].forEach(seg => {
-      const div = document.createElement('div');
-      div.className = 'race-tape-seg';
-      div.style.left = `${(seg.a * 100).toFixed(2)}%`;
-      div.style.width = `${((seg.b - seg.a) * 100).toFixed(2)}%`;
-      div.style.background = seg.c;
-      bars.appendChild(div);
-    });
-    heads.push(tape.querySelector('.race-tape-head'));
+  const ticksHtml = [0, 4, 8, 12, 16, 20, 24].map(v => `<span style="left:${(v / SPAN * 100).toFixed(2)}%">${v}</span>`).join('');
+  const winLeft = (K.WINDOW[0] / SPAN * 100).toFixed(3), winWidth = ((K.WINDOW[1] - K.WINDOW[0]) / SPAN * 100).toFixed(3);
+
+  const canvas = root.querySelector('.fig-canvas');
+  canvas.classList.add('race-studio');
+  canvas.innerHTML = `
+    <div class="race-scenes"></div>
+    <div class="race-timeline">
+      <div class="race-timeline-head">
+        <span class="race-timeline-title">Shared clock in control steps</span>
+        <span class="race-timeline-legend">
+          <span><i class="race-key k-wm"></i>WM forecast</span>
+          <span><i class="race-key k-vla"></i>VLA inference</span>
+          <span><i class="race-key k-stall"></i>Stall</span>
+          <span><i class="race-key-win"></i>Grasp window</span>
+          <span><i class="race-key-dot"></i>Gripper closes</span>
+        </span>
+      </div>
+      <div class="race-ticks" aria-hidden="true">${ticksHtml}</div>
+      <div class="race-tapes"></div>
+      <div class="race-win-captions" aria-hidden="true"><span style="left:${((K.WINDOW[0] + K.WINDOW[1]) / 2 / SPAN * 100).toFixed(2)}%">Grasp window</span></div>
+    </div>
+    <div class="race-player" role="group" aria-label="Comparison playback">
+      <div class="race-player-btns">
+        <button class="race-icon-btn race-play-btn" type="button" aria-label="Play or pause the comparison">
+          <svg class="i-play" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.2 1.8 L10.2 6 L3.2 10.2 Z" fill="currentColor"/></svg>
+          <svg class="i-pause" viewBox="0 0 12 12" aria-hidden="true"><rect x="2.2" y="1.8" width="2.4" height="8.4" rx="0.7" fill="currentColor"/><rect x="7.4" y="1.8" width="2.4" height="8.4" rx="0.7" fill="currentColor"/></svg>
+        </button>
+        <button class="race-icon-btn race-restart" type="button" aria-label="Restart the comparison">
+          <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2.6 7a4.4 4.4 0 1 0 1.3-3.1" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/><path d="M2.6 1.8v2.6h2.6" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="race-scrubber">
+        <div class="race-scrub-track">
+          <span class="race-scrub-fill"></span>
+          <input type="range" min="0" max="${SPAN}" step="0.02" value="0" aria-label="Comparison time in control steps">
+        </div>
+        <output class="race-elapsed">step 0 / ${SPAN}</output>
+      </div>
+      <div class="race-views race-speeds" role="group" aria-label="Playback speed">
+        <button type="button" data-rate="0.5" aria-pressed="false">0.5×</button>
+        <button type="button" data-rate="1" aria-pressed="true">1×</button>
+        <button type="button" data-rate="2" aria-pressed="false">2×</button>
+      </div>
+    </div>`;
+
+  const sceneGrid = canvas.querySelector('.race-scenes');
+  const tapesRoot = canvas.querySelector('.race-tapes');
+  const LANES = [{ ours: false }, { ours: true }];
+  const modeOf = L => L.ours ? 'ours' : baseMode;
+
+  // ---------- Flat SVG view of the same state, used only when the 3D studio is unavailable ----------
+  function fallbackScene(viewport, L) {
+    viewport.classList.add('is-fallback');
+    const svg = el('svg', { class: 'race-fallback', viewBox: '0 0 320 200', 'aria-hidden': 'true' }, viewport);
+    const S = 300, X = z => 160 - z * S, Y = y => 176 - y * S, R = K.BALL_R * S;
+    const round = { 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+    el('line', { x1: 20, y1: Y(0), x2: 300, y2: Y(0), stroke: '#E8E8ED', 'stroke-width': 1 }, svg);
+    // The pedestal and the landing pad sit behind the belt.
+    el('rect', { x: X(0) - 15, y: Y(0.27), width: 30, height: 0.27 * S, rx: 10, fill: '#FFFFFF', stroke: '#D2D2D7' }, svg);
+    el('rect', { x: X(K.PAD_Z) - 19, y: Y(K.PAD_TOP), width: 38, height: K.PAD_TOP * S, rx: 1.8, fill: '#C8CDD2' }, svg);
+    const link = w => { const g = [el('line', { stroke: '#C7C7CC', 'stroke-width': w + 1.6, ...round }, svg), el('line', { stroke: '#FFFFFF', 'stroke-width': w, ...round }, svg)]; return g; };
+    const upper = link(10), fore = link(8.5);
+    const wrist = el('line', { stroke: '#D2D2D7', 'stroke-width': 6, ...round }, svg);
+    const joints = [0, 1].map(() => el('circle', { r: 4.2, fill: '#1D1D1F' }, svg));
+    const jaws = el('path', { fill: 'none', stroke: '#1D1D1F', 'stroke-width': 2.2, ...round }, svg);
+    el('rect', { x: X(K.Z_ENTRY) - 5, y: Y(K.BELT_TOP), width: X(K.Z_END) - X(K.Z_ENTRY) + 10, height: K.BELT_TOP * S, rx: 5, fill: '#1D4A3E' }, svg);
+    for (const z of [K.Z_ENTRY, K.Z_END]) el('circle', { cx: X(z), cy: Y(K.BELT_TOP / 2), r: 3.6, fill: '#B4B9BF' }, svg);
+    const mark = L.ours
+      ? el('circle', { r: R, fill: 'rgba(0,113,227,0.14)', stroke: '#0071E3', 'stroke-width': 1.3, 'stroke-dasharray': '3 2.4' }, svg)
+      : el('circle', { r: R, fill: 'rgba(142,142,147,0.26)', stroke: '#8E8E93', 'stroke-width': 1 }, svg);
+    const lead = el('path', { fill: 'none', stroke: '#0071E3', 'stroke-width': 1.3, 'stroke-linecap': 'round' }, svg);
+    const ball = el('circle', { r: R, fill: '#C4DC12', stroke: '#9AAE0E', 'stroke-width': 0.8 }, svg);
+    const L1 = 0.22 * S, L2 = 0.26 * S, SX = X(0), SY = Y(0.27);
+    const f = v => v.toFixed(1);
+    const seg = (pair, x1, y1, x2, y2) => pair.forEach(l => { attr(l, 'x1', f(x1)); attr(l, 'y1', f(y1)); attr(l, 'x2', f(x2)); attr(l, 'y2', f(y2)); });
+    return {
+      ready: Promise.resolve(),
+      set(s) {
+        const tx = X(s.tool.z), ty = Y(s.tool.y), wy = ty - 0.12 * S;
+        const d = clamp(Math.hypot(tx - SX, wy - SY), Math.abs(L1 - L2) + 1, L1 + L2 - 1);
+        const a = Math.atan2(wy - SY, tx - SX) - Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1)) * (tx >= SX ? 1 : -1);
+        const ex = SX + L1 * Math.cos(a), ey = SY + L1 * Math.sin(a);
+        seg(upper, SX, SY, ex, ey); seg(fore, ex, ey, tx, wy); seg([wrist], tx, wy, tx, ty - 16);
+        attr(joints[0], 'cx', f(SX)); attr(joints[0], 'cy', f(SY)); attr(joints[1], 'cx', f(ex)); attr(joints[1], 'cy', f(ey));
+        const g = Math.max(1.4, s.finger * S);
+        attr(jaws, 'd', `M${f(tx - g)} ${f(ty + 6)} V${f(ty - 15)} H${f(tx + g)} V${f(ty + 6)}`);
+        attr(ball, 'cx', f(X(s.ball.z))); attr(ball, 'cy', f(Y(s.ball.y))); attr(ball, 'opacity', s.ball.opacity.toFixed(2));
+        const m = L.ours ? s.holo : s.ghost;
+        attr(mark, 'opacity', m ? m.opacity.toFixed(2) : 0);
+        if (m) { attr(mark, 'cx', f(X(m.z))); attr(mark, 'cy', f(Y(K.BALL_Y))); }
+        if (L.ours && s.holo && s.holo.lead > 0.03) {
+          const x0 = X(s.ball.z), x1 = X(s.holo.z), y0 = Y(K.BALL_Y + K.BALL_R);
+          attr(lead, 'd', `M${f(x0)} ${f(y0)} Q${f((x0 + x1) / 2)} ${f(y0 - s.holo.lead * 170)} ${f(x1)} ${f(y0)}`);
+          attr(lead, 'opacity', s.holo.opacity.toFixed(2));
+        } else attr(lead, 'opacity', 0);
+      },
+    };
+  }
+
+  // ---------- Cards ----------
+  LANES.forEach(L => {
+    const card = document.createElement('article');
+    card.className = `race-card${L.ours ? ' race-card-ours' : ''}`;
+    card.innerHTML = `
+      <header class="race-card-heading">
+        <div class="race-card-id">
+          <h4>${L.ours ? 'WM4VLA' : 'Baseline'}</h4>
+          <span class="race-method">${L.ours ? 'Keeps moving, plans from the forecast' : BASE[baseMode].sub}</span>
+        </div>
+        ${L.ours ? '' : `<div class="race-views race-switch" role="group" aria-label="Baseline controller">
+          <button type="button" data-mode="async" aria-pressed="true">Naive Async</button>
+          <button type="button" data-mode="sync" aria-pressed="false">Sync</button>
+        </div>`}
+      </header>
+      <div class="race-stage">
+        <div class="race-viewport robot-surface" role="img" aria-label="${L.ours ? 'WM4VLA: the arm tracks the moving ball with no stall, grasps it where the forecast placed it and sets it on the landing pad' : BASE[baseMode].aria}">
+          <span class="race-loading">Loading studio</span>
+          <span class="race-status" data-state="idle">Ready</span>
+          <span class="race-tag"><i></i><span class="m">${L.ours ? 'ô<sub>t</sub>' : BASE[baseMode].obs}</span><span class="race-tag-text">${L.ours ? 'forecast' : BASE[baseMode].tag}</span></span>
+        </div>
+      </div>
+      <div class="wm-rail" role="img" aria-label="${L.ours ? 'Pipeline: observation, 31.3 ms world-model forecast, 63.7 ms VLA inference, aligned chunk' : 'Pipeline: observation, 63.7 ms VLA inference, chunk'}">${railHtml(L)}</div>`;
+    sceneGrid.appendChild(card);
+    L.card = card;
+    L.viewport = card.querySelector('.race-viewport');
+    L.status = card.querySelector('.race-status');
+    L.rail = card.querySelector('.wm-rail');
+    L.sc = STUDIO?.mount?.(L.viewport, { onFail: () => { L.sc = fallbackScene(L.viewport, L); if (lastT != null) frame(lastT); } }) || fallbackScene(L.viewport, L);
+
+    const tape = document.createElement('div');
+    tape.className = `race-tape${L.ours ? ' race-tape-ours' : ''}`;
+    tape.innerHTML = `
+      <span class="race-tape-label">${L.ours ? 'WM4VLA' : BASE[baseMode].title}</span>
+      <div class="race-tape-track">
+        <div class="race-win-layer"><span class="race-win-band" style="left:${winLeft}%;width:${winWidth}%"></span></div>
+        <div class="race-tape-cells"></div>
+        <div class="race-latch-layer"></div>
+        <div class="race-tape-head"></div>
+      </div>
+      <strong class="race-tape-res"></strong>`;
+    tapesRoot.appendChild(tape);
+    L.tape = tape;
+    L.tapeTrack = tape.querySelector('.race-tape-track');
+    L.tapeHead = tape.querySelector('.race-tape-head');
+    L.tapeRes = tape.querySelector('.race-tape-res');
+    bindLane(L);
   });
 
-  const playBtn = root.querySelector('.race-play-btn');
-  const restartBtn = root.querySelector('.race-restart-btn');
-  const scrub = root.querySelector('.race-scrub-track input');
-  const scrubFill = root.querySelector('.race-scrub-fill');
-  const elapsed = root.querySelector('.race-elapsed');
-  const rateBtns = [...root.querySelectorAll('.race-speeds button')];
-
-  let t = reduced ? 3.5 : 0;
-  let wanted = !reduced;
-  let visible = false;
-  let rate = 1;
-  let raf = 0;
-  let last = 0;
-  let hold = 0;
-
-  function render() {
-    const frac = clamp(t / DURATION);
-    laneOrder.forEach(lane => {
-      const { status, statusText } = lanes[lane].scene.update(t);
-      const elSt = lanes[lane].statusEl;
-      if (elSt.dataset.state !== status) elSt.dataset.state = status;
-      if (elSt.textContent !== statusText) elSt.textContent = statusText;
+  // (Re)build what depends on the controller: rail capsules, tape cells and the latch dot.
+  function bindLane(L) {
+    const mode = modeOf(L);
+    L.caps = {};
+    L.rail.querySelectorAll('.wm-cap').forEach(c => { L.caps[c.dataset.kind] = c; });
+    const cellsBox = L.tape.querySelector('.race-tape-cells');
+    cellsBox.replaceChildren();
+    L.cells = KIN.tape(mode).map(([a, b, kind]) => {
+      const c = document.createElement('span');
+      c.className = `race-tape-cell k-${kind}`;
+      c.style.left = `${(a / SPAN * 100).toFixed(4)}%`;
+      c.style.width = `${((b - a) / SPAN * 100).toFixed(4)}%`;
+      cellsBox.appendChild(c);
+      return { c, a, b };
     });
-    heads.forEach(h => { h.style.left = `${(frac * 100).toFixed(2)}%`; });
-    scrub.value = Math.round(frac * 1000);
-    scrubFill.style.transform = `scaleX(${frac.toFixed(4)})`;
-    elapsed.textContent = `${t.toFixed(2)} s`;
+    const tl = KIN.latchTime(mode);
+    L.tape.querySelector('.race-latch-layer').innerHTML = `<span class="race-latch-dot ${L.ours ? 'is-hit' : 'is-miss'}" style="left:${(tl / SPAN * 100).toFixed(3)}%"></span>`;
+    L.latch = { dot: L.tape.querySelector('.race-latch-dot'), t: tl };
+    L.last = {};
   }
 
-  function frame(now) {
-    const dt = last ? Math.min(now - last, 60) / 1000 * rate : 0;
-    last = now;
-    if (t >= DURATION) {
-      hold += dt;
-      if (hold >= 1.1) { t = 0; hold = 0; }
-    } else {
-      t = Math.min(DURATION, t + dt);
-    }
-    render();
-    raf = requestAnimationFrame(frame);
-  }
-
-  function sync() {
-    const run = wanted && visible && !document.hidden;
-    root.classList.toggle('is-playing', run);
-    playBtn.setAttribute('aria-label', run ? 'Pause animation' : 'Play animation');
-    if (run && !raf) { last = 0; raf = requestAnimationFrame(frame); }
-    else if (!run && raf) { cancelAnimationFrame(raf); raf = 0; }
-  }
-
-  playBtn.addEventListener('click', () => { wanted = !wanted; sync(); });
-  restartBtn.addEventListener('click', () => { t = 0; hold = 0; wanted = true; render(); sync(); });
-  scrub.addEventListener('input', () => {
-    t = (Number(scrub.value) / 1000) * DURATION;
-    hold = 0;
-    wanted = false;
-    render();
-    sync();
-  });
-  rateBtns.forEach(b => b.addEventListener('click', () => {
-    rate = Number(b.dataset.rate) || 1;
-    rateBtns.forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  // Baseline switch
+  const switchBtns = [...canvas.querySelectorAll('.race-switch button')];
+  switchBtns.forEach(btn => btn.addEventListener('click', () => {
+    if (btn.dataset.mode === baseMode) return;
+    baseMode = btn.dataset.mode;
+    switchBtns.forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    const L = LANES[0], B = BASE[baseMode];
+    L.card.querySelector('.race-method').textContent = B.sub;
+    L.viewport.setAttribute('aria-label', B.aria);
+    L.card.querySelector('.race-tag .m').innerHTML = B.obs;
+    L.card.querySelector('.race-tag-text').textContent = B.tag;
+    L.tape.querySelector('.race-tape-label').textContent = B.title;
+    L.rail.innerHTML = railHtml(L);
+    bindLane(L);
+    frame(lastT ?? 0);
   }));
 
-  new IntersectionObserver(([e]) => {
-    visible = e.isIntersecting;
-    sync();
-  }, { threshold: 0.2 }).observe(root);
+  // Player wiring
+  const slider = canvas.querySelector('.race-scrub-track input');
+  const scrubFill = canvas.querySelector('.race-scrub-fill');
+  const clockEl = canvas.querySelector('.race-elapsed');
+  const speedBtns = [...canvas.querySelectorAll('.race-speeds button')];
+  slider.addEventListener('input', () => root.dispatchEvent(new CustomEvent('pf:seek', { detail: Number(slider.value) })));
+  canvas.querySelector('.race-play-btn').addEventListener('click', () => root.dispatchEvent(new CustomEvent('pf:toggle')));
+  canvas.querySelector('.race-restart').addEventListener('click', () => root.dispatchEvent(new CustomEvent('pf:replay')));
+  speedBtns.forEach(btn => btn.addEventListener('click', () => {
+    speedBtns.forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    root.dispatchEvent(new CustomEvent('pf:rate', { detail: Number(btn.dataset.rate) }));
+  }));
 
-  document.addEventListener('visibilitychange', sync);
-  render();
-  sync();
+  let trackWidth = 0;
+  const measure = () => { const w = LANES[0].tapeTrack.getBoundingClientRect().width; if (w > 0) trackWidth = w; };
+  if (typeof ResizeObserver === 'function') new ResizeObserver(measure).observe(LANES[0].tapeTrack);
+  measure();
+
+  const setCap = (c, state, fill) => {
+    if (!c) return;
+    if (c.dataset.state !== state) c.dataset.state = state;
+    if (fill != null) c.style.setProperty('--f', fill.toFixed(4));
+  };
+
+  let lastT = null;
+  function frame(t) {
+    lastT = t;
+    const dpr = window.devicePixelRatio || 1;
+    for (const L of LANES) {
+      const mode = modeOf(L), s = KIN.sim(mode, t), st = s.stage, C = L.caps;
+      L.sc.set(s);
+
+      const pill = `${s.status[0]}:${s.status[1]}`;
+      if (L.last.pill !== pill) {
+        L.last.pill = pill;
+        L.status.dataset.state = { forecast: 'forecast', hit: 'hit', done: 'done', missed: 'missed', stall: 'stall', stale: 'stale', exec: 'exec' }[s.status[0]];
+        L.status.textContent = s.status[1];
+      }
+      if (L.last.result !== s.result) { L.last.result = s.result; L.tapeRes.textContent = s.result; }
+
+      // Pipeline rail
+      if (mode === 'ours') {
+        setCap(C.obs, st.cyc < 0.14 ? 'on' : 'idle');
+        setCap(C.wm, st.wm < 1 ? 'active' : 'idle', st.wm);
+        setCap(C.vla, st.wm >= 1 ? 'active' : 'idle', st.vla);
+        setCap(C.out, st.emit ? 'emit' : st.moving ? 'on' : 'idle');
+      } else if (mode === 'async') {
+        setCap(C.obs, !st.idle && st.vla < 0.2 ? 'on' : 'idle');
+        setCap(C.vla, st.idle ? 'idle' : 'active', st.idle ? 0 : st.vla);
+        setCap(C.out, st.emit ? 'emit' : st.moving ? 'on' : 'idle');
+        setCap(C.chip, st.emit || (!st.idle && st.vla > 0.8) ? 'alert' : 'idle');
+      } else {
+        setCap(C.obs, st.stalled && st.vla < 0.2 ? 'on' : 'idle');
+        setCap(C.vla, st.stalled ? 'active' : 'idle', st.stalled ? st.vla : 0);
+        setCap(C.out, st.emit ? 'emit' : st.stalled ? 'idle' : 'on', st.stalled ? 0 : st.exec);
+        setCap(C.chip, st.stalled ? 'alert' : 'idle');
+      }
+
+      // Timeline
+      for (const cell of L.cells) cell.c.style.setProperty('--fill', clamp((t - cell.a) / (cell.b - cell.a)).toFixed(4));
+      L.latch.dot.classList.toggle('is-reached', t >= L.latch.t);
+      const ratio = Math.min(t, SPAN) / SPAN;
+      if (trackWidth > 0) L.tapeHead.style.transform = `translateX(${Math.round(ratio * trackWidth * dpr) / dpr}px)`;
+      else L.tapeHead.style.left = `${(ratio * 100).toFixed(3)}%`;
+    }
+    slider.value = t;
+    scrubFill.style.transform = `scaleX(${(Math.min(t, SPAN) / SPAN).toFixed(4)})`;
+    const step = Math.min(SPAN, Math.floor(t));
+    clockEl.textContent = `step ${step} / ${SPAN}`;
+    slider.setAttribute('aria-valuetext', `step ${step} of ${SPAN}`);
+  }
+
+  // Start once the studio is ready, or after a short grace period so the clock never hangs on a slow load.
+  const ready = Promise.race([
+    Promise.all(LANES.map(L => L.sc.ready).filter(Boolean)),
+    new Promise(resolve => setTimeout(resolve, 6000)),
+  ]);
+  play(root, { duration: SPAN, unitMs: 420, holdMs: 2200, still: K.LATCH_P + 0.6, progress: false, ready, render: frame });
 })();

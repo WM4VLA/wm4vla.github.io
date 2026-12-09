@@ -1,22 +1,23 @@
-// Page behaviour: floating pill navigation with sliding active indicator, hero scroll parallax,
-// top progress hairline, accessible sliding segmented tabs, pointer-following studio sheen,
-// tabular-nums count-up, scroll reveal, and BibTeX copy.
+// Page behaviour: floating top navigation with sliding active indicator, hero scroll depth,
+// top progress hairline, sliding segmented result tabs, pointer studio sheen, metric count-up,
+// scroll reveal and BibTeX copy. Figures live in fig-*.js and the cover overlay in hero-scene.js.
 (function () {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const pinned = /fig-[a-z]+=/.test(location.hash);          // screenshot URLs (#fig-...=t) skip entrances
 
   /* ---------- Top navigation, hero depth & page progress ---------- */
-  const nav = document.getElementById('topnav');
-  const toggle = document.getElementById('navToggle');
+  const nav = document.getElementById('topnav'), toggle = document.getElementById('navToggle');
   const navLinksBox = document.getElementById('navLinks');
   const links = [...document.querySelectorAll('#navLinks a')];
   const hero = document.getElementById('top');
-  const heroCanvas = hero ? hero.querySelector('.hero-canvas') : null;
+  const heroMedia = hero ? hero.querySelector('.hero-media') : null;
   const heroHead = hero ? hero.querySelector('.hero-head') : null;
   const progressWrap = document.getElementById('scrollProgress');
   const progressFill = progressWrap ? progressWrap.querySelector('span') : null;
   const compact = matchMedia('(max-width: 860px)');
 
+  // Sliding active pill inside the desktop floating navbar.
   const navIndicator = document.createElement('span');
   navIndicator.className = 'nav-indicator';
   navIndicator.setAttribute('aria-hidden', 'true');
@@ -66,16 +67,17 @@
       progressWrap.classList.toggle('is-on', pastHero);
       progressFill.style.transform = `scaleX(${Math.min(1, Math.max(0, y / docSpan)).toFixed(4)})`;
     }
-    if (!reduced && heroCanvas && heroHead && heroH > 0) {
+    // Subtle Apple depth parallax while leaving the full-bleed cover.
+    if (!reduced && !pinned && heroMedia && heroHead && heroH > 0) {
       if (y <= heroH + 120) {
         const f = Math.min(1, Math.max(0, y / heroH));
-        heroCanvas.style.setProperty('--hero-y', `${(f * 76).toFixed(1)}px`);
-        heroHead.style.transform = `translate3d(0, ${(-f * 42).toFixed(1)}px, 0)`;
+        heroMedia.style.setProperty('--hero-y', `${(f * 84).toFixed(1)}px`);
+        heroHead.style.transform = `translate3d(0, ${(-f * 46).toFixed(1)}px, 0)`;
         heroHead.style.opacity = (1 - f * 0.72).toFixed(3);
         heroTouched = true;
       } else if (heroTouched) {
-        heroCanvas.style.setProperty('--hero-y', '76px');
-        heroHead.style.transform = 'translate3d(0, -42px, 0)';
+        heroMedia.style.setProperty('--hero-y', '84px');
+        heroHead.style.transform = 'translate3d(0, -46px, 0)';
         heroHead.style.opacity = '0.28';
         heroTouched = false;
       }
@@ -93,7 +95,8 @@
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(queueMeasure);
   paintScroll();
 
-  /* ---------- Section spy ---------- */
+  // Section spy: a line 38% down the screen. The section crossing it marks its link. In the hero no
+  // link is marked.
   const targets = links.map(a => ({ a, s: document.getElementById(a.getAttribute('href').slice(1)) })).filter(t => t.s);
   const hit = new Set();
   let current = null;
@@ -108,10 +111,10 @@
   const spy = new IntersectionObserver(entries => {
     entries.forEach(e => { if (e.isIntersecting) hit.add(e.target); else hit.delete(e.target); });
     mark();
-  }, { rootMargin: '-36% 0px -60% 0px' });
+  }, { rootMargin: '-38% 0px -61% 0px' });
   targets.forEach(t => spy.observe(t.s));
 
-  /* ---------- Mobile drawer ---------- */
+  // Narrow screens: the links fold into a rounded drawer under the brand.
   function setMenu(open) {
     nav.classList.toggle('open', open);
     toggle.setAttribute('aria-expanded', String(open));
@@ -128,10 +131,14 @@
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && nav.classList.contains('open')) { setMenu(false); toggle.focus(); }
   });
+  nav.addEventListener('focusout', e => {
+    if (compact.matches && nav.classList.contains('open') && !nav.contains(e.relatedTarget)) setMenu(false);
+  });
   const onCompact = () => { if (!compact.matches) setMenu(false); if (current) moveNavIndicator(current, true); };
-  if (compact.addEventListener) compact.addEventListener('change', onCompact);
+  if (compact.addEventListener) compact.addEventListener('change', onCompact); else compact.addListener(onCompact);
 
-  /* ---------- Result tabs with sliding thumb ---------- */
+  /* ---------- Result tabs with sliding Apple thumb ---------- */
+  // Arrow keys, Home and End move between tabs. Without JavaScript every table stays visible.
   function tabset(box) {
     if (!box) return;
     const tabs = [...box.querySelectorAll('[role="tab"]')];
@@ -181,7 +188,6 @@
       moveThumb(tab, !animatePanel);
       if (focus) tab.focus();
     }
-
     tabs.forEach((t, i) => {
       t.addEventListener('click', () => select(t, false, true));
       t.addEventListener('keydown', e => {
@@ -198,7 +204,7 @@
   }
   tabset(document.querySelector('.tabs'));
 
-  /* ---------- Pointer-following studio sheen on bento & speedup cards ---------- */
+  /* ---------- Pointer-following studio sheen on Apple bento & speedup cards ---------- */
   if (finePointer && !reduced) {
     document.querySelectorAll('.hl-grid > li, .xcards > li').forEach(card => {
       card.addEventListener('pointermove', e => {
@@ -211,7 +217,7 @@
 
   /* ---------- Tabular-nums count-up on reveal ---------- */
   function runCounts(root) {
-    if (reduced) return;
+    if (reduced || pinned) return;
     root.querySelectorAll('[data-count]').forEach(el => {
       if (el.dataset.counted) return;
       el.dataset.counted = '1';
@@ -219,7 +225,7 @@
       const target = parseFloat(raw);
       if (!Number.isFinite(target)) return;
       const decimals = (raw.split('.')[1] || '').length;
-      const dur = 880;
+      const dur = 920;
       const t0 = performance.now();
       function step(now) {
         const f = Math.min(1, (now - t0) / dur);
@@ -233,14 +239,16 @@
   }
 
   /* ---------- Scroll reveal ---------- */
-  if (!reduced) {
+  // Blocks that start below the fold rise into place once as they are reached. Nothing already on
+  // screen is hidden, and reduced motion or a pinned screenshot URL skips the effect.
+  if (!reduced && !pinned) {
     const reveal = new IntersectionObserver(es => es.forEach(e => {
       if (!e.isIntersecting) return;
       e.target.classList.add('in');
       runCounts(e.target);
       reveal.unobserve(e.target);
     }), { rootMargin: '0px 0px -8% 0px' });
-    document.querySelectorAll('main :is(.head, .hl-grid > li, .act-head, .act .figure, .xcards > li, .panel, #results .figure, .card, .rw-strip-card, .rw-card-box, .paper > *)').forEach(n => {
+    document.querySelectorAll('main :is(.head, .hl-grid > li, .act-head, .act .figure, .xcards > li, .panel, #results .figure, .card, .rw-film, .rw-panel, .paper > *)').forEach(n => {
       const r = n.getBoundingClientRect();
       if (n.closest('[hidden]') || r.height === 0 || r.top < innerHeight) return;
       n.classList.add('reveal');
@@ -248,20 +256,18 @@
     });
   }
 
-  /* ---------- Disabled placeholder links & BibTeX copy ---------- */
+  // Placeholder links until the paper is public.
   document.querySelectorAll('a[aria-disabled="true"]').forEach(a => a.addEventListener('click', e => e.preventDefault()));
 
   const copy = document.getElementById('copyBib');
-  if (copy) {
-    copy.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(document.getElementById('bibText').textContent);
-        copy.textContent = 'Copied';
-        copy.classList.add('done');
-      } catch {
-        copy.textContent = 'Select and copy';
-      }
-      setTimeout(() => { copy.textContent = 'Copy'; copy.classList.remove('done'); }, 1600);
-    });
-  }
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById('bibText').textContent);
+      copy.textContent = 'Copied';
+      copy.classList.add('done');
+    } catch {
+      copy.textContent = 'Select and copy';
+    }
+    setTimeout(() => { copy.textContent = 'Copy'; copy.classList.remove('done'); }, 1600);
+  });
 })();
