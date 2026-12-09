@@ -7,6 +7,7 @@
   const hero = document.getElementById('top');
   const canvas = document.getElementById('heroCanvas');
   const toggle = document.getElementById('heroToggle');
+  const logoPlanes = [1, 2, 3].map((k) => [...document.querySelectorAll(`[data-wm-plane="${k}"]`)]);
   if (!hero || !canvas) return;
 
   const ctx = canvas.getContext('2d');
@@ -199,6 +200,18 @@
     }
 
     ctx.restore();
+
+    // Gentle reciprocating vertical wave across the three overlapping logo planes
+    const w = t * 2.05;
+    const offsets = [
+      12.5 * Math.sin(w),
+      12.5 * Math.sin(w - 1.05),
+      12.5 * Math.sin(w - 2.10),
+    ];
+    for (let i = 0; i < 3; i++) {
+      const tr = `translate(0 ${offsets[i].toFixed(2)})`;
+      for (const el of logoPlanes[i]) el.setAttribute('transform', tr);
+    }
   }
 
   function frame(now) {
