@@ -65,6 +65,8 @@ sub, sup { font-size: .68em; line-height: 0; }
 .topnav.scrolled .nav-inner, .topnav.open .nav-inner { background: rgba(255, 255, 255, .86); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); color: var(--ink); border-color: var(--line); box-shadow: 0 2px 6px rgba(0, 0, 0, .03), 0 18px 44px -18px rgba(13, 53, 97, .16); }
 .brand { display: inline-flex; align-items: center; gap: 9px; font: 700 16px/1 var(--display); letter-spacing: -.02em; text-decoration: none; }
 .brand img { width: 26px; height: 26px; }
+.brand svg { width: 30px; height: 30px; margin: -2px 0; flex: none; display: block; }
+.topnav.scrolled .brand svg, .topnav.open .brand svg { filter: drop-shadow(0 1px 2px rgba(13, 53, 97, .14)); }
 .nav-links { position: relative; display: flex; align-items: center; gap: 2px; }
 .nav-indicator { position: absolute; top: 0; left: 0; border-radius: 999px; background: var(--ice); box-shadow: inset 0 0 0 1px rgba(174, 208, 234, .65); pointer-events: none; z-index: 0; opacity: 0; transition: transform .46s var(--spring), width .46s var(--spring), opacity .25s ease; will-change: transform, width; }
 .topnav:not(.scrolled) .nav-indicator { opacity: 0 !important; }

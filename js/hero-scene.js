@@ -156,14 +156,15 @@
   sync();
 })();
 
-// 5-Slot Visual Shepard Infinite Horizon Stream for #heroLogoSvg:
+// 5-Slot Visual Shepard Infinite Horizon Stream for #heroLogoSvg and #navLogoSvg:
 // Exact partition-of-unity raised-cosine window (sum of weights === 3.50000000 everywhere),
 // zero dead plateau, unbroken crystal stream, and 100% self-similar 5-slot handoff at 120Hz/60Hz.
 (function () {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const hero = document.getElementById('top');
   const heroSvg = document.getElementById('heroLogoSvg');
-  if (!heroSvg) return;
+  const navSvg = document.getElementById('navLogoSvg');
+  if (!heroSvg && !navSvg) return;
 
   const S = 40.57 / 56.2;
   const to420 = (pts) => pts.map(([x, y]) => [(x - 511.5) * S + 210, (y - 511.5) * S + 210]);
@@ -256,22 +257,25 @@
     return slotsData;
   }
 
-  const bind = [0, 1, 2, 3, 4].map((k) => {
-    const g = heroSvg.querySelector(`[data-slot="${k}"]`);
-    return {
-      clip: heroSvg.querySelector(`[data-clip="${k}"]`),
-      g,
-      base: g.querySelector('[data-part="base"]'),
-      rim: g.querySelector('[data-part="rim"]'),
-      gov: g.querySelector('[data-part="gov"]'),
-      ov: g.querySelector('[data-part="ov"]'),
-      gc2: g.querySelector('[data-part="gc2"]'),
-      gc1: g.querySelector('[data-part="gc1"]'),
-      core: g.querySelector('[data-part="core"]'),
-    };
-  });
+  function bindShepardSvg(svg) {
+    if (!svg) return null;
+    return [0, 1, 2, 3, 4].map((k) => {
+      const g = svg.querySelector(`[data-slot="${k}"]`);
+      return {
+        clip: svg.querySelector(`[data-clip="${k}"]`),
+        g,
+        base: g.querySelector('[data-part="base"]'),
+        rim: g.querySelector('[data-part="rim"]'),
+        gov: g.querySelector('[data-part="gov"]'),
+        ov: g.querySelector('[data-part="ov"]'),
+        gc2: g.querySelector('[data-part="gc2"]'),
+        gc1: g.querySelector('[data-part="gc1"]'),
+        core: g.querySelector('[data-part="core"]'),
+      };
+    });
+  }
 
-  function applyShepard(sd) {
+  function applyShepard(bind, sd) {
     for (let k = 0; k < 5; k++) {
       const b = bind[k], s = sd[k];
       b.clip.setAttribute('d', s.d);
@@ -292,6 +296,8 @@
     }
   }
 
+  const heroBind = bindShepardSvg(heroSvg);
+  const navBind = bindShepardSvg(navSvg);
   let heroVis = true, clock = 0, last = 0;
   if (hero && typeof IntersectionObserver === 'function') {
     new IntersectionObserver(([e]) => { heroVis = e.isIntersecting; }).observe(hero);
@@ -300,10 +306,13 @@
   function loop(now) {
     const dt = last ? Math.min(now - last, 64) / 1000 : 0;
     last = now;
-    if (!document.hidden && heroVis && (!hero || hero.dataset.motion !== 'paused')) {
+    const paused = hero && hero.dataset.motion === 'paused';
+    if (!document.hidden && !paused && (navBind || (heroBind && heroVis))) {
       clock += dt;
       // Start at phase 0.5 (exact canonical 3-card focal pose) and flow with constant Shepard angular velocity
-      applyShepard(evalShepard((0.5 + clock * 0.48) % 1));
+      const sd = evalShepard((0.5 + clock * 0.48) % 1);
+      if (heroBind && heroVis) applyShepard(heroBind, sd);
+      if (navBind) applyShepard(navBind, sd);
     }
     requestAnimationFrame(loop);
   }
