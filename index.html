@@ -351,7 +351,7 @@
             <p class="part-p">The world model predicts the target observation directly from a source image, the committed action prefix, and the desired horizon without rolling out intermediate frames.</p>
           </div>
 
-          <div class="card dit rv" id="dit">
+          <div class="card dit rv" id="dit" data-h="3">
             <div class="dit-fig">
               <div class="dit-bar">
                 <div class="seg" role="group" aria-label="Forecast horizon" id="ditH">
@@ -365,103 +365,41 @@
                 <p class="dit-map"><span class="m">(o<sub>t−h</sub>, M<sub>t,h</sub>, <span class="bar">h</span>, x) → ô<sub>t</sub></span></p>
               </div>
 
-              <div class="dit-stage" id="ditStage" aria-hidden="true">
-                <canvas class="dit-canvas" id="ditCanvas"></canvas>
-                <span class="dit-jump-pill" id="ditSkip">Direct jump · skip 3 steps</span>
-                <p class="dit-stage-note" id="ditSkNote">2 intermediate frames bypassed · zero rollout drift</p>
+              <div class="dit-plate" id="ditPlate">
+                <svg class="dit-svg" id="ditSvg" role="group" aria-label="Skip-dynamics DiT block. The source observation jumps directly to the forecast at the selected horizon. The horizon modulates three Scale and Shift layers and the masked action prefix enters through cross-attention."></svg>
               </div>
 
-              <div class="dit-net-card" id="ditChip">
-                <div class="dit-chip-head">
-                  <span>Skip-Dynamics DiT Block</span>
-                  <span class="dit-chip-badge" id="ditChipTag">Active prefix 3 / 6</span>
-                </div>
-                <div class="dit-net" id="ditNet">
-                  <svg class="dit-net-svg" id="ditNetSvg" aria-hidden="true"></svg>
-
-                  <div class="net-main">
-                    <div class="net-lat" id="netLatIn">
-                      <span class="net-toks" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-                      <span class="net-lat-lbl">Video Latent</span>
-                    </div>
-
-                    <div class="net-block" id="netBlock">
-                      <span class="net-repeat">×N</span>
-                      <div class="net-adaln" data-adaln="0">Scale &amp; Shift</div>
-                      <div class="net-op" id="netSelfAttn">Self-Attention</div>
-                      <div class="net-adaln" data-adaln="1">Scale &amp; Shift</div>
-                      <div class="net-op is-xattn" id="netCrossAttn">Cross-Attention</div>
-                      <div class="net-adaln" data-adaln="2">Scale &amp; Shift</div>
-                      <div class="net-op" id="netFfn">FFN</div>
-                    </div>
-
-                    <div class="net-lat is-out" id="netLatOut">
-                      <span class="net-toks" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-                      <span class="net-lat-lbl">Updated Latent</span>
-                    </div>
-                  </div>
-
-                  <div class="net-cond" id="netCond">
-                    <div class="net-branch is-hor" id="netBranchHor">
-                      <div class="net-enc is-hor" id="netHorEnc">
-                        <b>Horizon Encoder</b>
-                      </div>
-                      <div class="net-in-card" id="netHorIn">
-                        <div class="dit-hbar-head">
-                          <span class="dit-in-k">Horizon <span class="m">h</span> = <strong class="num" id="ditHVal">3</strong></span>
-                          <b class="num"><span class="m"><span class="bar">h</span></span> = <span id="ditHbar">0.4</span></b>
-                        </div>
-                        <div class="hbar-gauge" aria-hidden="true">
-                          <span class="hbar-fill" id="ditHbarFill"></span>
-                          <i class="hbar-thumb" id="ditHbarThumb"></i>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="net-branch is-act" id="netBranchAct">
-                      <div class="net-enc is-act" id="netActEnc">
-                        <b>Action Encoder</b>
-                        <span><span class="m">[E<sub>x</sub>(x); E<sub>A</sub>(M<sub>t,h</sub>)]</span></span>
-                      </div>
-                      <div class="net-in-card" id="netActIn">
-                        <span class="dit-in-k">Masked Action <span class="m">M<sub>t,h</sub></span></span>
-                        <div class="slots" id="ditSlots" role="group" aria-label="Action mask slots">
-                          <button type="button" data-slot="1" class="on"><i>a<sub>1</sub></i><b>1</b></button>
-                          <button type="button" data-slot="2" class="on"><i>a<sub>2</sub></i><b>1</b></button>
-                          <button type="button" data-slot="3" class="on"><i>a<sub>3</sub></i><b>1</b></button>
-                          <button type="button" data-slot="4"><i>PAD</i><b>0</b></button>
-                          <button type="button" data-slot="5"><i>PAD</i><b>0</b></button>
-                          <button type="button" data-slot="6"><i>PAD</i><b>0</b></button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <ul class="dit-legend" aria-live="polite">
+                <li class="is-jump"><i aria-hidden="true"></i><span>One direct prediction across <b class="num" id="ditLgH">3</b> control <span id="ditLgHs">steps</span></span></li>
+                <li class="is-skip"><i aria-hidden="true"></i><span id="ditLgSkip"><b class="num">2</b> intermediate frames never generated</span></li>
+                <li class="is-act"><i aria-hidden="true"></i><span>Committed prefix <span class="m" id="ditLgAct">a<sub>1</sub> … a<sub>3</sub></span></span></li>
+              </ul>
             </div>
+
             <div class="dit-side">
-              <p class="lab-k">Forecast quality at the selected horizon</p>
-              <div class="dit-now">
-                <span class="lab-big num" id="ditPsnr">37.3862<small>dB</small></span>
-                <span class="lab-side" id="ditSsim">SSIM <b>0.9809</b></span>
-              </div>
-              <dl class="dit-rows" id="ditRows">
-                <div data-t="tab-mixed">
-                  <dt>Over a dedicated horizon-specific model<small>One shared model against six, +1.74 to +2.80 dB</small></dt>
-                  <dd><b></b><span></span></dd>
-                  <div class="spark" aria-hidden="true"></div>
-                </div>
-                <div data-t="tab-action">
-                  <dt>From action conditioning<small>Action tokens in cross-attention, +5.60 to +9.91 dB</small></dt>
-                  <dd><b></b><span></span></dd>
-                  <div class="spark" aria-hidden="true"></div>
-                </div>
-                <div data-t="tab-horizon">
-                  <dt>From the explicit horizon embedding<small>Continuous horizon modulation, +0.20 to +1.13 dB</small></dt>
-                  <dd><b></b><span></span></dd>
-                  <div class="spark" aria-hidden="true"></div>
-                </div>
+              <p class="lab-k">Forecast quality at <span class="dit-k-h">h = <span id="ditHNow">3</span></span></p>
+              <dl class="dit-now">
+                <div><dt>PSNR <span>dB</span></dt><dd class="num" id="ditPsnr">37.3862</dd></div>
+                <div><dt>SSIM</dt><dd class="num" id="ditSsim">0.9809</dd></div>
               </dl>
+
+              <div class="dit-abl" id="ditAbl">
+                <section class="dit-ab" data-t="tab-mixed">
+                  <header><h4>One model for all six horizons</h4><p class="dit-ab-d"><b class="num"></b><span>dB</span></p></header>
+                  <div class="dit-prof"></div>
+                  <div class="dit-ab-t" role="table" aria-label="Multi-horizon model against horizon-specific models at the selected horizon"></div>
+                </section>
+                <section class="dit-ab" data-t="tab-action">
+                  <header><h4>Action conditioning</h4><p class="dit-ab-d"><b class="num"></b><span>dB</span></p></header>
+                  <div class="dit-prof"></div>
+                  <div class="dit-ab-t" role="table" aria-label="World model with and without action conditioning at the selected horizon"></div>
+                </section>
+                <section class="dit-ab" data-t="tab-horizon">
+                  <header><h4>Explicit horizon embedding</h4><p class="dit-ab-d"><b class="num"></b><span>dB</span></p></header>
+                  <div class="dit-prof"></div>
+                  <div class="dit-ab-t" role="table" aria-label="World model with and without the horizon embedding at the selected horizon"></div>
+                </section>
+              </div>
             </div>
           </div>
         </div>
@@ -485,72 +423,54 @@
             </div>
           </div>
 
-          <div class="mod-bay-grid" id="modStage">
-            <div class="dock is-active" id="dockWm" role="button" tabindex="0" aria-label="Select Axis 1: Upgrade world model">
-              <div class="dock-head">
-                <span class="dock-label">World Model Bay</span>
-                <span class="dock-status" id="statusWm"><i></i>Swapped</span>
-              </div>
-              <div class="dock-slot">
-                <div class="node swap" id="modWm">
-                  <span class="node-from">Cosmos-Predict2.5-2B</span>
-                  <span class="node-name">DreamDojo</span>
-                  <span class="node-sub">Initialized from Cosmos-Predict2.5 and pretrained on human interaction videos with latent-action conditioning</span>
-                  <span class="node-spec">RGB-in → RGB-out</span>
-                </div>
+          <div class="mod-stage" id="modStage">
+            <div class="mod-half is-swap" id="modHalfWm" data-axis="wm" role="button" tabindex="0" aria-pressed="true" aria-label="Axis 1. Upgrade the world model">
+              <div class="mod-tile is-swap">
+                <span class="mod-tile-k"><span>World model</span><em>Upgraded</em></span>
+                <b class="mod-tile-n">DreamDojo</b>
+                <span class="mod-tile-s">replaces Cosmos-Predict2.5-2B</span>
               </div>
             </div>
 
-            <div class="rgb-bus" id="modBus" aria-hidden="true">
-              <canvas class="rgb-canvas" id="modBusCanvas"></canvas>
-              <div class="rgb-prism">
-                <span class="m">ô<sub>t</sub></span>
-                <b>RGB Space</b>
+            <span class="mod-link is-a" aria-hidden="true"><i></i></span>
+
+            <div class="mod-iface" id="modIface">
+              <div class="mod-plane">
+                <img src="assets/img/frames/wm_3.webp" width="496" height="358" loading="lazy" decoding="async" alt="Camera frame of a Franka Research 3 arm closing on a ball on a conveyor, standing for the RGB forecast that passes from the world model to the VLA" />
+                <span class="mod-plane-scan" aria-hidden="true"></span>
+                <span class="mod-plane-tag"><span class="m">ô<sub>t</sub></span>RGB image space</span>
               </div>
-              <span class="rgb-cap">Zero latent coupling</span>
             </div>
 
-            <div class="dock" id="dockVla" role="button" tabindex="0" aria-label="Select Axis 2: Swap VLA backbone">
-              <div class="dock-head">
-                <span class="dock-label">VLA Policy Bay</span>
-                <span class="dock-status" id="statusVla"><i></i>Fixed</span>
-              </div>
-              <div class="dock-slot">
-                <div class="node" id="modVla">
-                  <span class="node-from" hidden>π<sub>0.5</sub></span>
-                  <span class="node-name">π<sub>0.5</sub></span>
-                  <span class="node-sub">Same Meta-World post-training and forecast-then-act deployment</span>
-                  <span class="node-spec">Forecast-then-act</span>
-                </div>
+            <span class="mod-link is-b" aria-hidden="true"><i></i></span>
+
+            <div class="mod-half" id="modHalfVla" data-axis="vla" role="button" tabindex="0" aria-pressed="false" aria-label="Axis 2. Swap the VLA backbone">
+              <div class="mod-tile">
+                <span class="mod-tile-k"><span>VLA policy</span><em>Fixed</em></span>
+                <b class="mod-tile-n">π<sub>0.5</sub></b>
+                <span class="mod-tile-s">unchanged</span>
               </div>
             </div>
           </div>
 
           <div class="mod-out" data-panel="wm">
             <div class="mod-lead">
-              <h4>Frozen WM4VLA · across-delay macro success</h4>
-              <span class="lab-big num"><span data-src="tab-dreamdojo@1|Avg.|Cosmos@4">55.91</span><span class="arrow"> → </span><span style="color:var(--blue)" data-src="tab-dreamdojo@1|Avg.|DreamDojo@4">58.43</span><small>%</small></span>
-              <p><span class="chip">+2.52 pp</span></p>
-              <p>Improves across all four difficulty levels under the frozen policy, with adapted WM4VLA+ reaching <b>63.17%</b> on Cosmos and <b>62.78%</b> on DreamDojo.</p>
+              <h4>Frozen π<sub>0.5</sub> macro success averaged over <span class="m">d</span> = 1 to 4</h4>
+              <p class="mod-big num"><span data-src="tab-dreamdojo@1|Avg.|Cosmos@4">55.91</span><span class="mod-arrow" aria-hidden="true">→</span><span class="sr-only"> to </span><strong data-src="tab-dreamdojo@1|Avg.|DreamDojo@4">58.43</strong><small>%</small></p>
+              <p><span class="chip" id="modGainWm">+2.52 pp</span></p>
+              <p class="mod-lead-p">DreamDojo improves all four difficulty levels under the frozen policy. Adapted WM4VLA+ reaches <b data-src="tab-dreamdojo@2|Avg.|Cosmos@4">63.17</b>% on Cosmos and <b data-src="tab-dreamdojo@2|Avg.|DreamDojo@4">62.78</b>% on DreamDojo.</p>
             </div>
-            <div>
-              <div class="db" style="--lo:40;--hi:80">
-                <div class="db-row"><span>Easy</span><div class="db-track" style="--a:70.65;--b:72.77"><u></u><i></i><i></i></div><b><span data-src="tab-dreamdojo@1|Avg.|Cosmos@0">70.65</span> → <em data-src="tab-dreamdojo@1|Avg.|DreamDojo@0">72.77</em><sup class="db-delta">+2.12</sup></b></div>
-                <div class="db-row"><span>Med.</span><div class="db-track" style="--a:49.70;--b:52.27"><u></u><i></i><i></i></div><b><span data-src="tab-dreamdojo@1|Avg.|Cosmos@1">49.70</span> → <em data-src="tab-dreamdojo@1|Avg.|DreamDojo@1">52.27</em><sup class="db-delta">+2.57</sup></b></div>
-                <div class="db-row"><span>Hard</span><div class="db-track" style="--a:56.95;--b:59.17"><u></u><i></i><i></i></div><b><span data-src="tab-dreamdojo@1|Avg.|Cosmos@2">56.95</span> → <em data-src="tab-dreamdojo@1|Avg.|DreamDojo@2">59.17</em><sup class="db-delta">+2.22</sup></b></div>
-                <div class="db-row"><span>V. Hard</span><div class="db-track" style="--a:46.33;--b:49.50"><u></u><i></i><i></i></div><b><span data-src="tab-dreamdojo@1|Avg.|Cosmos@3">46.33</span> → <em data-src="tab-dreamdojo@1|Avg.|DreamDojo@3">49.50</em><sup class="db-delta">+3.17</sup></b></div>
-              </div>
-              <div class="db-ax" style="margin-top:8px"><span>40%</span><span>Across-delay average · Cosmos to DreamDojo</span><span>80%</span></div>
-            </div>
+            <div class="mod-mx" id="modMxWm" role="table" aria-label="Frozen policy success by difficulty with each world model, averaged over delays"></div>
           </div>
 
           <div class="mod-out" data-panel="vla" hidden>
             <div class="mod-lead">
-              <h4>WM4VLA+ over VLASH, the strongest competing baseline</h4>
-              <span class="lab-big num" style="font-size:clamp(28px,3.4vw,44px)">+7.70 to +14.94<small>pp</small></span>
-              <p>WM4VLA+ ranks first at every delay and frozen WM4VLA ranks second, beating RTC by <b>19.12 to 21.14 pp</b>.</p>
+              <h4>WM4VLA+ over VLASH on GR00T-N1.6 macro success</h4>
+              <p class="mod-big num"><span id="modGainLo">+7.70</span><span class="mod-to"> to </span><strong id="modGainHi">+14.94</strong><small>pp</small></p>
+              <p><span class="chip"><span id="modRtcLo">19.12</span> to <span id="modRtcHi">21.14</span> pp over RTC</span></p>
+              <p class="mod-lead-p">WM4VLA+ ranks first at every delay from <span class="m">d</span> = 1 to 4 and frozen WM4VLA ranks second.</p>
             </div>
-            <div class="dg" id="modGrid"></div>
+            <div class="mod-mx" id="modMxVla" role="table" aria-label="GR00T-N1.6 macro success for each method at each inference delay"></div>
           </div>
         </div>
 

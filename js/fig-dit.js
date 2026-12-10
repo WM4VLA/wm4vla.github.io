@@ -1,753 +1,485 @@
-// Chapter 2, Part B. Horizon-conditioned skip-dynamics DiT:
-// 1) Interactive 3D isometric crystal filmstrip canvas with smooth spring-interpolated bypassed planes,
-//    live target trajectory progression, overhead luminous skip-jump photon arc, and holographic scanline.
-// 2) NVIDIA GEAR-style interactive DiT Block network architecture (Video Latent -> AdaLN -> Self-Attention ->
-//    AdaLN -> Cross-Attention -> AdaLN -> FFN -> Updated Latent with residual skip rails, 3-tap Horizon
-//    AdaLN modulation bus, and Masked Action -> Action Encoder -> Cross-Attention K,V injection).
-// 3) Interactive ablation sparklines and 60fps rolling metrics read from the static tables.
+// Chapter 2, Part B. Skip-Dynamics DiT.
+// One SVG plate drawn from a single coordinate table, so every connector is straight by construction:
+//   1) a time axis where the source frame o_{t-h} jumps directly to the forecast at t, the h - 1 frames
+//      in between stay empty, and the committed actions a_1..a_h sit in the intervals the jump spans
+//   2) the DiT block of the paper: Video Latent -> (Scale & Shift -> Self-Attention -> Scale & Shift ->
+//      Cross-Attention -> Scale & Shift -> FFN) x N -> Video Latent, with residual rails, the horizon
+//      spine into the three Scale & Shift layers and the action tokens entering Cross-Attention.
+// The side panel reads every number from #tab-mixed, #tab-action and #tab-horizon.
 (function () {
-  const { $, $$, el, svg, row, pin, reduced, clamp, easeOutExpo, smoothstep, tween, enhanceSeg } = window.WM;
+  const { $, $$, el, svg, row, pin, onVisible, reduced, clamp, easeOutExpo, tween, enhanceSeg } = window.WM;
   const root = $('#dit');
   if (!root) return;
+
   const D = 6;
-  const segEl = $('#ditH', root);
-  const btns = $$('#ditH [data-h]', root);
-  const slotBtns = $$('#ditSlots [data-slot]', root);
-  const groups = $$('#ditRows > div', root);
+  const FRAME_SRC = 'assets/img/frames/wm_2.webp';
+  const FRAME_TGT = 'assets/img/frames/wm_3.webp';
+
+  /* ---------- Coordinate tables. Two fixed layouts keep type legible on every screen. ---------- */
+  const LAYOUT = {
+    wide: {
+      W: 680, x0: 52, pitch: 96, fw: 84, fh: 60, arcY: 62, arcBase: 18, arcK: 5, axisGap: 18, tickDy: 24, mathDy: 43, stripH: 198, gap: 22,
+      colX: 40, colW: 276, rail: 58, opX: 80, opW: 216, spine: 344, cX: 396, cW: 240,
+      tok: 14, tokGap: 6, encH: 38, aEncH: 48, chipY: 112, chipH: 32, chipTwo: false, slotH: 30, slotGap: 6, capW: 34, capH: 17, ah: 6.5,
+      fs: { tick: 10.5, math: 13.5, arc: 12.5, op: 13, ss: 11, enc: 13, f: 12.5, lat: 12, slot: 13, pad: 8, bit: 9.5, chip: 12, cap: 11.5, capA: 11.5, rep: 10.5 },
+      blockTag: 'DiT Block ×N',
+    },
+    narrow: {
+      W: 340, x0: 29, pitch: 47, fw: 42, fh: 30, arcY: 50, arcBase: 14, arcK: 3.4, axisGap: 14, tickDy: 19, mathDy: 35, stripH: 142, gap: 18,
+      colX: 6, colW: 160, rail: 17, opX: 30, opW: 126, spine: 181, cX: 198, cW: 136,
+      tok: 11, tokGap: 4, encH: 34, aEncH: 44, chipY: 108, chipH: 40, chipTwo: true, slotH: 26, slotGap: 2, capW: 21, capH: 13, ah: 5.5,
+      fs: { tick: 8.5, math: 11, arc: 10.5, op: 11, ss: 9.5, enc: 11, f: 10, lat: 10.5, slot: 10.5, pad: 6.5, bit: 8, chip: 10, cap: 9.5, capA: 9, rep: 9 },
+      blockTag: '×N',
+    },
+  };
+  // Vertical rhythm of the block, shared by both layouts and measured from the top of the block area.
+  const SUB = [50, 158, 266];                // residual branch of each sublayer
+  const SS_T = 10, SS_H = 22, OP_T = 40, OP_H = 34, PLUS = 90;
+  const BLOCK_TOP = 40, BLOCK_BOT = 377, OUT_Y = 408, BLOCK_H = 422;
+  const OPS = ['Self-Attention', 'Cross-Attention', 'FFN'];
+
+  /* ---------- SVG helpers ---------- */
+  const add = (p, tag, attrs) => { const n = svg(tag, attrs); p.appendChild(n); return n; };
+  function text(p, x, y, str, cls, fs, anchor) {
+    const t = add(p, 'text', { x, y, class: cls, 'font-size': fs, 'text-anchor': anchor || 'middle' });
+    t.textContent = str;
+    return t;
+  }
+  // Math typesetting inside SVG text. "_x" or "_{..}" sets a subscript, "~" overlines the next
+  // character and backticks switch to upright mono.
+  function setMath(t, spec, fs) {
+    while (t.firstChild) t.removeChild(t.firstChild);
+    let i = 0, shifted = false, roman = false;
+    const push = (s, sub, over) => {
+      const sp = svg('tspan', {});
+      const want = !!sub;
+      if (want !== shifted) { sp.setAttribute('dy', ((want ? 0.26 : -0.26) * fs).toFixed(2)); shifted = want; }
+      if (sub) sp.setAttribute('font-size', (fs * 0.7).toFixed(2));
+      const cls = (roman ? 'dit-rm' : '') + (over ? ' dit-ov' : '');
+      if (cls.trim()) sp.setAttribute('class', cls.trim());
+      sp.textContent = s;
+      t.appendChild(sp);
+    };
+    let buf = '';
+    const flush = () => { if (buf) { push(buf, false, false); buf = ''; } };
+    while (i < spec.length) {
+      const c = spec[i];
+      if (c === '`') { flush(); roman = !roman; i++; }
+      else if (c === '_') {
+        flush();
+        if (spec[i + 1] === '{') { const j = spec.indexOf('}', i); push(spec.slice(i + 2, j), true, false); i = j + 1; }
+        else { push(spec[i + 1], true, false); i += 2; }
+      } else if (c === '~') { flush(); push(spec[i + 1], false, true); i += 2; }
+      else { buf += c; i++; }
+    }
+    flush();
+    if (shifted) push('​', false, false);
+  }
+  function math(p, x, y, spec, fs, anchor, cls) {
+    const t = add(p, 'text', { x, y, class: 'dit-m' + (cls ? ' ' + cls : ''), 'font-size': fs, 'text-anchor': anchor || 'middle' });
+    setMath(t, spec, fs);
+    return t;
+  }
+  function arrow(p, x, y, dir, cls, s) {
+    const w = s * 0.56;
+    const d = dir === 'down' ? `M${x} ${y}l${-w} ${-s}h${2 * w}z`
+      : dir === 'up' ? `M${x} ${y}l${-w} ${s}h${2 * w}z`
+        : dir === 'left' ? `M${x} ${y}l${s} ${-w}v${2 * w}z`
+          : `M${x} ${y}l${-s} ${-w}v${2 * w}z`;
+    return add(p, 'path', { d, class: 'dit-ah ' + cls });
+  }
+
+  /* ---------- State ---------- */
+  const plate = $('#ditPlate', root), svgEl = $('#ditSvg', root);
+  const segEl = $('#ditH', root), btns = $$('#ditH [data-h]', root);
   const seg = enhanceSeg(segEl, () => btns.find((b) => b.getAttribute('aria-pressed') === 'true'));
-  const at = (t, h) => row(t, `0|h=${h}`);
+  let h = 3, hf = 3, mode = '', L = null, R = null;
+  let cancelH = null, cancelNum = null, pulseTimers = [], pulseCancels = [];
 
-  // Build interactive 6-bar sparklines for each ablation row.
-  const gains = groups.map((g) => {
-    const out = [];
-    for (let k = 1; k <= D; k++) { const r = at(g.dataset.t, k); out.push(r ? r.num[0] - r.num[1] : 0); }
-    return out;
-  });
-  groups.forEach((g, gi) => {
-    const sp = $('.spark', g), max = Math.max.apply(null, gains[gi]);
-    gains[gi].forEach((v, idx) => {
-      const b = el('button', { type: 'button', title: `h = ${idx + 1}`, 'aria-label': `Select horizon h = ${idx + 1}` });
-      b.style.height = Math.max(18, v / max * 100) + '%';
-      b.addEventListener('click', () => selectHorizon(idx + 1));
-      sp.appendChild(b);
-    });
-  });
+  /* ---------- Build the plate for the active layout ---------- */
+  function build() {
+    while (svgEl.firstChild) svgEl.removeChild(svgEl.firstChild);
+    const F = L.fs, W = L.W;
+    const fTop = L.arcY + 4, axisY = fTop + L.fh + L.axisGap, tickY = axisY + L.tickDy, mathY = axisY + L.mathDy;
+    const Y0 = L.stripH + L.gap, H = Y0 + BLOCK_H;
+    const tx = (k) => L.x0 + L.pitch * k;          // tick k = 0..6 stands for step t - 6 + k
+    svgEl.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svgEl.dataset.layout = mode;
 
-  /* ---------- Part 1: HiDPI Isometric 3D Crystal Filmstrip Canvas ---------- */
-  const stage = $('#ditStage', root);
-  const canvas = $('#ditCanvas', root);
-  const ctx = canvas && canvas.getContext ? canvas.getContext('2d') : null;
+    const defs = add(svgEl, 'defs', {});
+    const clip = (id, x, y, w, hh, r) => { const c = add(defs, 'clipPath', { id }); add(c, 'rect', { x, y, width: w, height: hh, rx: r }); };
+    const fr = L.fw > 60 ? 6 : 4;
+    clip('ditClipS', -L.fw / 2, fTop, L.fw, L.fh, fr);
+    clip('ditClipT', tx(6) - L.fw / 2, fTop, L.fw, L.fh, fr);
 
-  let h = 3;
-  let animH = 3;
-  const ghosts = [0, 1, 2, 3, 4].map((i) => ({ alpha: i < 2 ? 1 : 0, x: 0.5 }));
-  let cW = 0, cH = 0, dpr = 1, visible = false, raf = 0, last = 0;
-  let clock = 0.2, scanT = 1.0, burstT = 1.0;
-
-  function resizeCanvas() {
-    if (!stage || !canvas || !ctx) return;
-    cW = stage.clientWidth; cH = stage.clientHeight;
-    if (!cW || !cH) return;
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(cW * dpr);
-    canvas.height = Math.round(cH * dpr);
-    drawStage();
-  }
-
-  function quadPt(x0, y0, cx, cy, x1, y1, u) {
-    const a = 1 - u;
-    return [a * a * x0 + 2 * a * u * cx + u * u * x1, a * a * y0 + 2 * a * u * cy + u * u * y1];
-  }
-
-  function roundRectPath(c, x, y, w, hBox, r) {
-    c.beginPath();
-    c.moveTo(x + r, y);
-    c.lineTo(x + w - r, y);
-    c.quadraticCurveTo(x + w, y, x + w, y + r);
-    c.lineTo(x + w, y + hBox - r);
-    c.quadraticCurveTo(x + w, y + hBox, x + w - r, y + hBox);
-    c.lineTo(x + r, y + hBox);
-    c.quadraticCurveTo(x, y + hBox, x, y + hBox - r);
-    c.lineTo(x, y + r);
-    c.quadraticCurveTo(x, y, x + r, y);
-    c.closePath();
-  }
-
-  function drawMiniScene(c, x, y, w, hBox, progress, isTarget, scanPos) {
-    c.save();
-    roundRectPath(c, x, y, w, hBox, 10);
-    c.clip();
-
-    const bg = c.createLinearGradient(x, y, x, y + hBox);
-    if (isTarget) {
-      bg.addColorStop(0, '#F5FAFF');
-      bg.addColorStop(0.64, '#E4F1FC');
-      bg.addColorStop(0.64, '#D3E5F6');
-      bg.addColorStop(1, '#C5DDF3');
-    } else {
-      bg.addColorStop(0, '#F8F9FB');
-      bg.addColorStop(0.64, '#ECEFF4');
-      bg.addColorStop(0.64, '#DFE4EC');
-      bg.addColorStop(1, '#D4DBE6');
-    }
-    c.fillStyle = bg;
-    c.fillRect(x, y, w, hBox);
-
-    const beltY = y + hBox * 0.64;
-    const beltH = hBox * 0.22;
-    c.fillStyle = isTarget ? 'rgba(0, 113, 227, 0.14)' : 'rgba(29, 29, 31, 0.08)';
-    c.fillRect(x, beltY, w, beltH);
-    c.strokeStyle = isTarget ? 'rgba(0, 113, 227, 0.25)' : 'rgba(29, 29, 31, 0.12)';
-    c.lineWidth = 1;
-    c.beginPath(); c.moveTo(x, beltY); c.lineTo(x + w, beltY); c.stroke();
-
-    c.strokeStyle = isTarget ? 'rgba(0, 113, 227, 0.22)' : 'rgba(29, 29, 31, 0.12)';
-    const offset = (progress * 26) % 14;
-    for (let tx = x - 14 + offset; tx < x + w + 14; tx += 14) {
-      c.beginPath(); c.moveTo(tx, beltY + 3); c.lineTo(tx - 4, beltY + beltH - 3); c.stroke();
-    }
-
-    const bx = x + w * (0.22 + progress * 0.54);
-    const by = beltY + beltH * 0.34;
-    const br = Math.max(5.5, w * 0.075);
-
-    c.fillStyle = 'rgba(13, 53, 97, 0.18)';
-    c.beginPath(); c.ellipse(bx, by + br * 0.95, br * 1.05, br * 0.32, 0, 0, Math.PI * 2); c.fill();
-
-    const ballGrad = c.createRadialGradient(bx - br * 0.3, by - br * 0.35, br * 0.15, bx, by, br);
-    if (isTarget) {
-      ballGrad.addColorStop(0, '#72C2FF');
-      ballGrad.addColorStop(0.55, '#0071E3');
-      ballGrad.addColorStop(1, '#15467A');
-    } else {
-      ballGrad.addColorStop(0, '#5B626E');
-      ballGrad.addColorStop(0.6, '#2B2F36');
-      ballGrad.addColorStop(1, '#14161A');
-    }
-    c.fillStyle = ballGrad;
-    c.beginPath(); c.arc(bx, by, br, 0, Math.PI * 2); c.fill();
-
-    const gx = x + w * (0.64 - (1 - progress) * 0.18);
-    const gy = y + hBox * (0.20 + progress * 0.24);
-    c.strokeStyle = isTarget ? '#15467A' : '#3A3D45';
-    c.lineWidth = Math.max(2, w * 0.025);
-    c.lineCap = 'round';
-    c.lineJoin = 'round';
-    c.beginPath();
-    c.moveTo(x + w * 0.78, y - 4);
-    c.lineTo(gx + w * 0.06, gy - hBox * 0.14);
-    c.lineTo(gx, gy);
-    c.stroke();
-
-    const fw = Math.max(5, w * 0.075), fh = Math.max(6, hBox * 0.12);
-    c.lineWidth = 1.6;
-    c.beginPath();
-    c.moveTo(gx - fw, gy + fh);
-    c.lineTo(gx - fw, gy + 2);
-    c.lineTo(gx + fw, gy + 2);
-    c.lineTo(gx + fw, gy + fh);
-    c.stroke();
-
-    if (isTarget) {
-      const m = 6, len = 7;
-      c.strokeStyle = 'rgba(0, 113, 227, 0.55)';
-      c.lineWidth = 1.25;
-      c.beginPath();
-      c.moveTo(x + m, y + m + len); c.lineTo(x + m, y + m); c.lineTo(x + m + len, y + m);
-      c.moveTo(x + w - m - len, y + m); c.lineTo(x + w - m, y + m); c.lineTo(x + w - m, y + m + len);
-      c.moveTo(x + m, y + hBox - m - len); c.lineTo(x + m, y + hBox - m); c.lineTo(x + m + len, y + hBox - m);
-      c.moveTo(x + w - m - len, y + hBox - m); c.lineTo(x + w - m, y + hBox - m); c.lineTo(x + w - m, y + hBox - m - len);
-      c.stroke();
-    }
-
-    if (isTarget && scanPos >= 0 && scanPos <= 1) {
-      const sx = x + scanPos * (w + 36) - 18;
-      const sg = c.createLinearGradient(sx - 18, y, sx + 18, y);
-      sg.addColorStop(0, 'rgba(0, 113, 227, 0)');
-      sg.addColorStop(0.5, 'rgba(128, 198, 255, 0.52)');
-      sg.addColorStop(1, 'rgba(0, 113, 227, 0)');
-      c.fillStyle = sg;
-      c.fillRect(sx - 18, y, 36, hBox);
-    }
-
-    c.restore();
-  }
-
-  function drawStage() {
-    if (!ctx || !cW || !cH) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, cW, cH);
-
-    const compact = cW < 440;
-    const fw = clamp(cW * (compact ? 0.27 : 0.22), 86, 138);
-    const fh = fw * 0.72;
-    const xSrc = compact ? fw * 0.5 + 8 : cW * 0.165;
-    const xTgt = compact ? cW - fw * 0.5 - 8 : cW * 0.835;
-    const yMid = cH * (compact ? 0.49 : 0.52);
-
-    ctx.save();
-    ctx.strokeStyle = 'rgba(13, 53, 97, 0.08)';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.moveTo(xSrc + fw * 0.52, yMid);
-    ctx.lineTo(xTgt - fw * 0.52, yMid);
-    ctx.stroke();
-    ctx.restore();
-
-    const aura = ctx.createRadialGradient(xTgt, yMid, fw * 0.15, xTgt, yMid, fw * 0.95);
-    aura.addColorStop(0, 'rgba(0, 113, 227, 0.14)');
-    aura.addColorStop(1, 'rgba(0, 113, 227, 0)');
-    ctx.fillStyle = aura;
-    ctx.beginPath(); ctx.arc(xTgt, yMid, fw * 0.95, 0, Math.PI * 2); ctx.fill();
-
-    const spanL = xSrc + fw * 0.5 + (compact ? 14 : 26);
-    const spanR = xTgt - fw * 0.5 - (compact ? 14 : 26);
-    const gw = clamp(fw * (animH >= 4.5 ? 0.24 : 0.30), 20, 38);
-    const gh = fh * 0.72;
-
-    for (let i = 0; i < 5; i++) {
-      const g = ghosts[i];
-      if (g.alpha < 0.02) continue;
-      const gx = spanL + g.x * Math.max(12, spanR - spanL);
-      const gy = yMid + Math.sin(clock * 1.4 + i * 0.9) * 1.5;
-      const sc = 0.84 + 0.16 * g.alpha;
-
-      ctx.save();
-      ctx.globalAlpha = g.alpha * 0.85;
-      ctx.translate(gx, gy);
-      ctx.transform(sc, -0.11 * sc, 0, sc, 0, 0);
-
-      roundRectPath(ctx, -gw * 0.5, -gh * 0.5, gw, gh, 6);
-      ctx.fillStyle = 'rgba(240, 244, 249, 0.78)';
-      ctx.fill();
-      ctx.setLineDash([3, 3]);
-      ctx.strokeStyle = 'rgba(110, 110, 115, 0.42)';
-      ctx.lineWidth = 1.15;
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      const frac = (i + 1) / Math.max(2, animH);
-      ctx.fillStyle = 'rgba(142, 142, 147, 0.25)';
-      ctx.beginPath();
-      ctx.arc(-gw * 0.26 + frac * gw * 0.52, gh * 0.16, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = 'rgba(142, 142, 147, 0.35)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(-gw * 0.32, gh * 0.34);
-      ctx.lineTo(gw * 0.32, -gh * 0.34);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    const sx = xSrc - fw * 0.5, sy = yMid - fh * 0.5;
-    ctx.save();
-    ctx.shadowColor = 'rgba(13, 53, 97, 0.12)';
-    ctx.shadowBlur = 16;
-    ctx.shadowOffsetY = 8;
-    roundRectPath(ctx, sx, sy, fw, fh, 10);
-    ctx.fillStyle = '#fff';
-    ctx.fill();
-    ctx.restore();
-    drawMiniScene(ctx, sx, sy, fw, fh, 0, false, -1);
-    roundRectPath(ctx, sx, sy, fw, fh, 10);
-    ctx.strokeStyle = 'rgba(29, 29, 31, 0.75)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    const tx = xTgt - fw * 0.5, ty = yMid - fh * 0.5;
-    const cycle = (clock * 0.52) % 1;
-    const landScan = cycle > 0.62 ? (cycle - 0.62) / 0.30 : (scanT < 1 ? scanT : -1);
-    ctx.save();
-    ctx.shadowColor = 'rgba(0, 113, 227, 0.26)';
-    ctx.shadowBlur = 22;
-    ctx.shadowOffsetY = 8;
-    roundRectPath(ctx, tx, ty, fw, fh, 10);
-    ctx.fillStyle = '#fff';
-    ctx.fill();
-    ctx.restore();
-    drawMiniScene(ctx, tx, ty, fw, fh, (animH - 0.5) / 5.5, true, landScan);
-    roundRectPath(ctx, tx, ty, fw, fh, 10);
-    ctx.strokeStyle = '#0071E3';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    const ringF = burstT < 1 ? burstT : (cycle > 0.60 && cycle < 0.96 ? (cycle - 0.60) / 0.36 : -1);
-    if (ringF >= 0 && ringF <= 1) {
-      const expand = 4 + 10 * smoothstep(ringF);
-      const alpha = Math.sin(ringF * Math.PI) * 0.42;
-      roundRectPath(ctx, tx - expand, ty - expand, fw + expand * 2, fh + expand * 2, 10 + expand * 0.5);
-      ctx.strokeStyle = `rgba(0, 113, 227, ${alpha.toFixed(3)})`;
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    }
-
-    const arcY0 = sy - 5, arcX0 = xSrc, arcX1 = xTgt, arcMid = cW * 0.5, arcCtrlY = -2;
-    ctx.save();
-    ctx.strokeStyle = 'rgba(0, 113, 227, 0.14)';
-    ctx.lineWidth = 6;
-    ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(arcX0, arcY0); ctx.quadraticCurveTo(arcMid, arcCtrlY, arcX1, arcY0); ctx.stroke();
-
-    const arcGrad = ctx.createLinearGradient(arcX0, arcY0, arcX1, arcY0);
-    arcGrad.addColorStop(0, '#AED0EA');
-    arcGrad.addColorStop(0.5, '#0071E3');
-    arcGrad.addColorStop(1, '#15467A');
-    ctx.strokeStyle = arcGrad;
-    ctx.lineWidth = 1.75;
-    ctx.beginPath(); ctx.moveTo(arcX0, arcY0); ctx.quadraticCurveTo(arcMid, arcCtrlY, arcX1, arcY0); ctx.stroke();
-
-    ctx.fillStyle = '#0071E3';
-    ctx.beginPath();
-    ctx.moveTo(arcX1, arcY0 + 3);
-    ctx.lineTo(arcX1 - 5.5, arcY0 - 6);
-    ctx.lineTo(arcX1 + 2.5, arcY0 - 4);
-    ctx.closePath();
-    ctx.fill();
-
-    if (!reduced) {
-      const u = smoothstep(cycle / 0.64);
-      const alive = cycle < 0.72 ? Math.min(1, cycle / 0.05, (0.72 - cycle) / 0.1) : 0;
-      if (alive > 0.01) {
-        const N = 22, tail = 0.30;
-        for (let i = 0; i < N; i++) {
-          const a = Math.max(0, u - tail * (1 - i / N));
-          const b = Math.max(0, u - tail * (1 - (i + 1) / N));
-          if (b <= a) continue;
-          const [p1x, p1y] = quadPt(arcX0, arcY0, arcMid, arcCtrlY, arcX1, arcY0, a);
-          const [p2x, p2y] = quadPt(arcX0, arcY0, arcMid, arcCtrlY, arcX1, arcY0, b);
-          const w = (i + 1) / N;
-          ctx.strokeStyle = `rgba(0, 113, 227, ${(0.82 * w * w * alive).toFixed(3)})`;
-          ctx.lineWidth = 1.5 + 2.6 * w;
-          ctx.beginPath(); ctx.moveTo(p1x, p1y); ctx.lineTo(p2x, p2y); ctx.stroke();
-        }
-        const [hx, hy] = quadPt(arcX0, arcY0, arcMid, arcCtrlY, arcX1, arcY0, u);
-        const hg = ctx.createRadialGradient(hx, hy, 0, hx, hy, 12);
-        hg.addColorStop(0, `rgba(255, 255, 255, ${(0.98 * alive).toFixed(3)})`);
-        hg.addColorStop(0.35, `rgba(0, 113, 227, ${(0.9 * alive).toFixed(3)})`);
-        hg.addColorStop(1, 'rgba(0, 113, 227, 0)');
-        ctx.fillStyle = hg;
-        ctx.beginPath(); ctx.arc(hx, hy, 12, 0, Math.PI * 2); ctx.fill();
+    /* --- 1. Time axis --- */
+    const gStrip = add(svgEl, 'g', { class: 'dit-strip' });
+    add(gStrip, 'line', { x1: tx(0) - L.pitch * 0.32, y1: axisY, x2: tx(6) + L.pitch * 0.2, y2: axisY, class: 'dit-axis' });
+    const ghosts = [], ticks = [], tickLbl = [], caps = [];
+    for (let k = 0; k <= 6; k++) {
+      ticks.push(add(gStrip, 'circle', { cx: tx(k), cy: axisY, r: L.fw > 60 ? 2.4 : 2, class: 'dit-tick' }));
+      tickLbl.push(text(gStrip, tx(k), tickY, k === 6 ? 't' : `t−${6 - k}`, 'dit-mono dit-tick-l', F.tick));
+      if (k >= 1 && k <= 5) {
+        const gw = L.fw * 0.86, gh = L.fh * 0.86;
+        ghosts[k] = add(gStrip, 'rect', { x: tx(k) - gw / 2, y: fTop + (L.fh - gh) / 2, width: gw, height: gh, rx: fr, class: 'dit-ghost' });
       }
     }
-    ctx.restore();
+    for (let i = 0; i < 6; i++) {
+      const g = add(gStrip, 'g', { class: 'dit-cap' });
+      g.style.transformOrigin = `${tx(i) + L.pitch / 2}px ${axisY}px`;
+      add(g, 'rect', { x: tx(i) + L.pitch / 2 - L.capW / 2, y: axisY - L.capH / 2, width: L.capW, height: L.capH, rx: L.capH / 2 });
+      const t = math(g, tx(i) + L.pitch / 2, axisY + F.capA * 0.31, 'a_1', F.capA);
+      caps.push({ g, t });
+    }
+    // Forecast plane at t.
+    const gT = add(gStrip, 'g', { class: 'dit-tgt' });
+    add(gT, 'rect', { x: tx(6) - L.fw / 2 - 3.5, y: fTop - 3.5, width: L.fw + 7, height: L.fh + 7, rx: fr + 3.5, class: 'dit-tgt-halo' });
+    const imT = add(gT, 'image', { x: tx(6) - L.fw / 2, y: fTop, width: L.fw, height: L.fh, preserveAspectRatio: 'xMidYMid slice', 'clip-path': 'url(#ditClipT)' });
+    imT.setAttribute('href', FRAME_TGT);
+    add(gT, 'rect', { x: tx(6) - L.fw / 2, y: fTop, width: L.fw, height: L.fh, rx: fr, class: 'dit-tgt-edge' });
+    add(gT, 'rect', { x: tx(6) - L.fw / 2, y: fTop, width: L.fw, height: L.fh, rx: fr, class: 'dit-tgt-flash' });
+    math(gStrip, tx(6), mathY, 'ô_t', F.math, 'middle', 'is-blue');
+    // Source plane at t - h. The group glides along the axis.
+    const gS = add(gStrip, 'g', { class: 'dit-src' });
+    const imS = add(gS, 'image', { x: -L.fw / 2, y: fTop, width: L.fw, height: L.fh, preserveAspectRatio: 'xMidYMid slice', 'clip-path': 'url(#ditClipS)' });
+    imS.setAttribute('href', FRAME_SRC);
+    add(gS, 'rect', { x: -L.fw / 2, y: fTop, width: L.fw, height: L.fh, rx: fr, class: 'dit-src-edge' });
+    math(gS, 0, mathY, 'o_{t−h}', F.math);
+    // The jump.
+    const arc = add(gStrip, 'path', { class: 'dit-arc' });
+    const arcPulse = add(gStrip, 'path', { class: 'dit-pulse is-blue', pathLength: 1 });
+    const arcHead = arrow(gStrip, tx(6), fTop - 0.5, 'down', 'is-blue', L.ah);
+    const arcLbl = math(gStrip, 0, 0, 'h` = 3`', F.arc, 'middle', 'dit-arc-l');
+    // Click a step to place the source there.
+    for (let k = 0; k <= 5; k++) {
+      const hit = add(gStrip, 'rect', { x: tx(k) - L.pitch / 2, y: fTop - 4, width: L.pitch, height: mathY - fTop + 12, class: 'dit-hit' });
+      hit.addEventListener('click', () => select(6 - k));
+    }
 
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.font = 'italic 500 14.5px "STIX Two Text", Georgia, serif';
-    ctx.fillStyle = '#1d1d1f';
-    ctx.fillText('oₜ₋ₕ', xSrc, sy + fh + 18);
-    ctx.fillStyle = '#0071E3';
-    ctx.fillText('ôₜ', xTgt, ty + fh + 18);
-    ctx.font = '500 10px "JetBrains Mono", monospace';
-    ctx.fillStyle = '#86868b';
-    ctx.fillText('SOURCE', xSrc, sy + fh + 32);
-    ctx.fillStyle = '#2B6CA8';
-    ctx.fillText('FORECAST', xTgt, ty + fh + 32);
-    ctx.restore();
-  }
+    /* --- 2. DiT block --- */
+    const gB = add(svgEl, 'g', { class: 'dit-block', transform: `translate(0 ${Y0})` });
+    const gUnder = add(gB, 'g', {}), gLines = add(gB, 'g', {}), gPulse = add(gB, 'g', { class: 'dit-pulses' }), gBox = add(gB, 'g', {});
+    const cx = L.opX + L.opW / 2, opR = L.opX + L.opW;
+    const eCx = L.cX + L.cW / 2;
+    const ssCy = SUB.map((y) => y + SS_T + SS_H / 2), opCy = SUB.map((y) => y + OP_T + OP_H / 2), plusY = SUB.map((y) => y + PLUS);
+    const yCa = opCy[1];
 
-  /* ---------- Part 2: DOM-Registered NVIDIA GEAR-Style DiT Block Network SVG ---------- */
-  const netEl = $('#ditNet', root);
-  const netSvg = $('#ditNetSvg', root);
-  const netNodes = {
-    latIn: $('#netLatIn', root),
-    latOut: $('#netLatOut', root),
-    block: $('#netBlock', root),
-    adaln: $$('.net-adaln', root),
-    selfAttn: $('#netSelfAttn', root),
-    crossAttn: $('#netCrossAttn', root),
-    ffn: $('#netFfn', root),
-    horEnc: $('#netHorEnc', root),
-    horIn: $('#netHorIn', root),
-    actEnc: $('#netActEnc', root),
-    actIn: $('#netActIn', root),
-    branchHor: $('#netBranchHor', root),
-    branchAct: $('#netBranchAct', root),
-    cond: $('#netCond', root),
-  };
+    add(gUnder, 'rect', { x: L.colX, y: BLOCK_TOP, width: L.colW, height: BLOCK_BOT - BLOCK_TOP, rx: L.colW > 200 ? 20 : 15, class: 'dit-shell' });
+    text(gUnder, L.colX + L.colW - (L.colW > 200 ? 16 : 9), BLOCK_TOP + (L.colW > 200 ? 16.5 : 14.5), L.blockTag, 'dit-lbl dit-rep', F.rep, 'end');
 
-  let netPaths = [];
+    // Trunk and residual rails.
+    add(gLines, 'line', { x1: cx, y1: 9 + L.tok / 2 + 4, x2: cx, y2: OUT_Y - L.tok / 2 - 5 - L.ah, class: 'dit-trunk' });
+    arrow(gLines, cx, BLOCK_TOP, 'down', 'is-ink', L.ah);
+    arrow(gLines, cx, OUT_Y - L.tok / 2 - 4, 'down', 'is-ink', L.ah);
+    const rr = L.colW > 200 ? 9 : 7;
+    SUB.forEach((ys, i) => {
+      add(gLines, 'path', { d: `M${cx} ${ys}H${L.rail + rr}Q${L.rail} ${ys} ${L.rail} ${ys + rr}V${plusY[i] - rr}Q${L.rail} ${plusY[i]} ${L.rail + rr} ${plusY[i]}H${cx - 7 - L.ah}`, class: 'dit-rail' });
+      arrow(gLines, cx - 7, plusY[i], 'right', 'is-rail', L.ah);
+      add(gLines, 'circle', { cx, cy: ys, r: 2.2, class: 'dit-node' });
+    });
 
-  function boxOf(node, base) {
-    const r = node.getBoundingClientRect();
-    return {
-      l: r.left - base.left,
-      r: r.right - base.left,
-      t: r.top - base.top,
-      b: r.bottom - base.top,
-      cx: (r.left + r.right) * 0.5 - base.left,
-      cy: (r.top + r.bottom) * 0.5 - base.top,
-      w: r.width,
-      h: r.height,
+    // Horizon spine: one straight run into the first Scale & Shift and two orthogonal taps.
+    add(gLines, 'line', { x1: L.cX, y1: ssCy[0], x2: opR + L.ah, y2: ssCy[0], class: 'dit-hline' });
+    add(gLines, 'line', { x1: L.spine, y1: ssCy[0], x2: L.spine, y2: ssCy[2], class: 'dit-hline' });
+    [1, 2].forEach((i) => add(gLines, 'line', { x1: L.spine, y1: ssCy[i], x2: opR + L.ah, y2: ssCy[i], class: 'dit-hline' }));
+    ssCy.forEach((y) => arrow(gLines, opR + 1, y, 'left', 'is-steel', L.ah));
+    add(gLines, 'circle', { cx: L.spine, cy: ssCy[0], r: 2.4, class: 'dit-hnode' });
+    add(gLines, 'circle', { cx: L.spine, cy: ssCy[1], r: 2.4, class: 'dit-hnode' });
+    const chipTop = L.chipY, encBot = ssCy[0] + L.encH / 2;
+    add(gLines, 'line', { x1: eCx, y1: chipTop, x2: eCx, y2: encBot + L.ah, class: 'dit-hline' });
+    arrow(gLines, eCx, encBot + 1, 'up', 'is-steel', L.ah);
+
+    // Action tokens: a single straight horizontal line into Cross-Attention. It bridges the spine.
+    const slotTop = 262, aEncBot = yCa + L.aEncH / 2;
+    add(gLines, 'line', { x1: L.spine - 5, y1: yCa, x2: L.spine + 5, y2: yCa, class: 'dit-bridge' });
+    add(gLines, 'line', { x1: L.cX, y1: yCa, x2: opR + L.ah, y2: yCa, class: 'dit-aline' });
+    arrow(gLines, opR + 1, yCa, 'left', 'is-stone', L.ah);
+    add(gLines, 'line', { x1: eCx, y1: slotTop - 4, x2: eCx, y2: aEncBot + L.ah, class: 'dit-aline' });
+    arrow(gLines, eCx, aEncBot + 1, 'up', 'is-stone', L.ah);
+    if (L.cX - L.spine > 40) math(gLines, (L.spine + L.cX) / 2 + 2, yCa - 6, 'C_{t,h}', F.f * 0.94, 'middle', 'is-stone');
+
+    // Pulse traces. They run under the boxes so light appears to pass through each stage.
+    const pTrunk = add(gPulse, 'path', { d: `M${cx} 16V${OUT_Y - 8}`, class: 'dit-pulse is-ink', pathLength: 1 });
+    const pHor = ssCy.map((y) => add(gPulse, 'path', { d: `M${eCx} ${chipTop}V${ssCy[0]}H${L.spine}V${y}H${opR + 2}`, class: 'dit-pulse is-blue', pathLength: 1 }));
+    const pAct = add(gPulse, 'path', { d: `M${eCx} ${slotTop}V${yCa}H${opR + 2}`, class: 'dit-pulse is-stone', pathLength: 1 });
+
+    // Video latents.
+    const toks = (y, cls) => {
+      const total = 4 * L.tok + 3 * L.tokGap, g = add(gBox, 'g', { class: 'dit-toks ' + cls });
+      for (let i = 0; i < 4; i++) add(g, 'rect', { x: cx - total / 2 + i * (L.tok + L.tokGap), y: y - L.tok / 2, width: L.tok, height: L.tok, rx: L.tok * 0.27 });
+      text(g, cx + total / 2 + (L.colW > 200 ? 12 : 8), y + F.lat * 0.35, 'Video Latent', 'dit-lbl', F.lat, 'start');
+      return g;
     };
-  }
+    toks(9, 'is-in');
+    const tokOut = toks(OUT_Y, 'is-out');
 
-  function addArrow(parent, x, y, dir, color) {
-    let pts;
-    if (dir === 'down') pts = `${x},${y} ${x - 3.6},${y - 5.6} ${x + 3.6},${y - 5.6}`;
-    else if (dir === 'up') pts = `${x},${y} ${x - 3.6},${y + 5.6} ${x + 3.6},${y + 5.6}`;
-    else if (dir === 'left') pts = `${x},${y} ${x + 5.8},${y - 3.6} ${x + 5.8},${y + 3.6}`;
-    else pts = `${x},${y} ${x - 5.8},${y - 3.6} ${x - 5.8},${y + 3.6}`;
-    parent.appendChild(svg('polygon', { points: pts, fill: color }));
-  }
-
-  function buildNet() {
-    if (!netEl || !netSvg || !netNodes.block) return;
-    const base = netEl.getBoundingClientRect();
-    if (!base.width || !base.height) return;
-
-    // Reset branch offsets before aligning encoders dead-straight to Scale & Shift 0 and Cross-Attention.
-    if (netNodes.branchHor) netNodes.branchHor.style.marginTop = '';
-    if (netNodes.branchAct) netNodes.branchAct.style.marginTop = '';
-
-    const preBlock = boxOf(netNodes.block, base);
-    const preAd0 = boxOf(netNodes.adaln[0], base);
-    const preCa = boxOf(netNodes.crossAttn, base);
-    const preHorEnc = boxOf(netNodes.horEnc, base);
-    const sideBySide = preHorEnc.l > preBlock.r + 8;
-
-    if (sideBySide && netNodes.branchHor && netNodes.branchAct && netNodes.cond) {
-      const condTop = boxOf(netNodes.cond, base).t;
-      const horTop = Math.max(0, Math.round(preAd0.cy - preHorEnc.h * 0.5 - condTop));
-      netNodes.branchHor.style.marginTop = `${horTop}px`;
-      const afterHor = boxOf(netNodes.branchHor, base);
-      const actEncH = netNodes.actEnc.getBoundingClientRect().height;
-      const actGap = Math.max(14, Math.round((preCa.cy - actEncH * 0.5) - afterHor.b));
-      netNodes.branchAct.style.marginTop = `${actGap}px`;
-    }
-
-    const base2 = netEl.getBoundingClientRect();
-    const W = base2.width, H = base2.height;
-    netSvg.setAttribute('viewBox', `0 0 ${W.toFixed(1)} ${H.toFixed(1)}`);
-    netSvg.textContent = '';
-    netPaths = [];
-
-    const latIn = boxOf(netNodes.latIn, base2);
-    const latOut = boxOf(netNodes.latOut, base2);
-    const block = boxOf(netNodes.block, base2);
-    const ad = netNodes.adaln.map((n) => boxOf(n, base2));
-    const sa = boxOf(netNodes.selfAttn, base2);
-    const ca = boxOf(netNodes.crossAttn, base2);
-    const ffn = boxOf(netNodes.ffn, base2);
-    const horEnc = boxOf(netNodes.horEnc, base2);
-    const horIn = boxOf(netNodes.horIn, base2);
-    const actEnc = boxOf(netNodes.actEnc, base2);
-    const actIn = boxOf(netNodes.actIn, base2);
-
-    const gLines = svg('g', { class: 'net-wires' });
-    const gPulses = svg('g', { class: 'net-pulses' });
-    netSvg.appendChild(gLines);
-    netSvg.appendChild(gPulses);
-
-    const BLUE = '#0071E3';
-    const NAVY = '#15467A';
-    const TEAL = '#0F766E';
-    const SLATE = '#646c78';
-
-    const occluders = [ad[0], sa, ad[1], ca, ad[2], ffn].map((b) => [b.t + 1, b.b - 1]);
-    const registerPulse = (d, color, phase, speed, radius, occlude) => {
-      const p = svg('path', { d, fill: 'none', stroke: 'none' });
-      gLines.appendChild(p);
-      const len = p.getTotalLength ? p.getTotalLength() : 0;
-      if (len < 6) return;
-      const dot = svg('circle', { class: 'net-dot', r: radius || 2.8, fill: color });
-      gPulses.appendChild(dot);
-      netPaths.push({ p, len, dot, phase, speed, occlude: occlude ? occluders : null });
-    };
-
-    // 1. Main Vertical Video Latent Spine inside DiT Block.
-    const xMain = sa.cx;
-    const yPlus = [
-      (sa.b + ad[1].t) * 0.5,
-      (ca.b + ad[2].t) * 0.5,
-      Math.min(block.b - 10, ffn.b + 12),
-    ];
-    const spineSegs = [
-      [latIn.b + 2, ad[0].t - 2, true],
-      [ad[0].b, sa.t - 2, true],
-      [sa.b, yPlus[0] - 5.5, false],
-      [yPlus[0] + 5.5, ad[1].t - 2, true],
-      [ad[1].b, ca.t - 2, true],
-      [ca.b, yPlus[1] - 5.5, false],
-      [yPlus[1] + 5.5, ad[2].t - 2, true],
-      [ad[2].b, ffn.t - 2, true],
-      [ffn.b, yPlus[2] - 5.5, false],
-      [yPlus[2] + 5.5, latOut.t - 2, true],
-    ];
-    spineSegs.forEach(([y1, y2, arr]) => {
-      if (y2 <= y1) return;
-      gLines.appendChild(svg('line', { x1: xMain, y1, x2: xMain, y2: arr ? y2 - 3 : y2, stroke: SLATE, 'stroke-width': 1.25 }));
-      if (arr) addArrow(gLines, xMain, y2, 'down', SLATE);
-    });
-    registerPulse(`M ${xMain} ${latIn.b + 2} L ${xMain} ${latOut.t - 4}`, BLUE, 0.0, 0.40, 2.7, true);
-    registerPulse(`M ${xMain} ${latIn.b + 2} L ${xMain} ${latOut.t - 4}`, BLUE, 0.5, 0.40, 2.7, true);
-
-    // 2. Three Crisp Left-Side Residual Skip Connections (+ sum nodes neatly inside .net-block).
-    const xRes = block.l + 11;
-    const resGroups = [
-      { yTop: ad[0].t - 10, yBot: yPlus[0] },
-      { yTop: yPlus[0], yBot: yPlus[1] },
-      { yTop: yPlus[1], yBot: yPlus[2] },
-    ];
-    resGroups.forEach((rg, gi) => {
-      const r = 6;
-      const startX = gi === 0 ? xMain : xMain - 5.5;
-      if (gi === 0) gLines.appendChild(svg('circle', { cx: xMain, cy: rg.yTop, r: 2.1, fill: SLATE }));
-      const dRes = `M ${startX} ${rg.yTop} L ${xRes + r} ${rg.yTop} Q ${xRes} ${rg.yTop} ${xRes} ${rg.yTop + r} L ${xRes} ${rg.yBot - r} Q ${xRes} ${rg.yBot} ${xRes + r} ${rg.yBot} L ${xMain - 6.5} ${rg.yBot}`;
-      gLines.appendChild(svg('path', { d: dRes, fill: 'none', stroke: 'rgba(100, 108, 120, 0.42)', 'stroke-width': 1.1 }));
-      // Crisp '+' residual addition circle.
-      gLines.appendChild(svg('circle', { cx: xMain, cy: rg.yBot, r: 5.2, fill: '#fff', stroke: SLATE, 'stroke-width': 1.15 }));
-      gLines.appendChild(svg('line', { x1: xMain - 2.5, y1: rg.yBot, x2: xMain + 2.5, y2: rg.yBot, stroke: SLATE, 'stroke-width': 1.15 }));
-      gLines.appendChild(svg('line', { x1: xMain, y1: rg.yBot - 2.5, x2: xMain, y2: rg.yBot + 2.5, stroke: SLATE, 'stroke-width': 1.15 }));
+    // Layers.
+    const ssEls = [], opEls = [];
+    SUB.forEach((ys, i) => {
+      const s = add(gBox, 'g', { class: 'dit-ss' });
+      add(s, 'rect', { x: L.opX, y: ys + SS_T, width: L.opW, height: SS_H, rx: SS_H / 2 });
+      text(s, cx, ssCy[i] + F.ss * 0.35, 'Scale & Shift', 'dit-ss-t', F.ss);
+      ssEls.push(s);
+      const o = add(gBox, 'g', { class: 'dit-op' + (i === 1 ? ' is-ca' : '') });
+      add(o, 'rect', { x: L.opX, y: ys + OP_T, width: L.opW, height: OP_H, rx: 9 });
+      text(o, cx, opCy[i] + F.op * 0.35, OPS[i], 'dit-op-t', F.op);
+      opEls.push(o);
+      const p = add(gBox, 'g', { class: 'dit-plus' });
+      add(p, 'circle', { cx, cy: plusY[i], r: 7 });
+      add(p, 'path', { d: `M${cx - 3.4} ${plusY[i]}h6.8M${cx} ${plusY[i] - 3.4}v6.8` });
     });
 
-    // 3. Input -> Encoder Vertical Arrows inside Right Conditioning Column.
-    if (horIn.t > horEnc.b + 4) {
-      gLines.appendChild(svg('line', { x1: horEnc.cx, y1: horIn.t - 1, x2: horEnc.cx, y2: horEnc.b + 5, stroke: BLUE, 'stroke-width': 1.4 }));
-      addArrow(gLines, horEnc.cx, horEnc.b + 2, 'up', BLUE);
-      registerPulse(`M ${horEnc.cx} ${horIn.t - 1} L ${horEnc.cx} ${horEnc.b + 2}`, BLUE, 0.1, 0.62, 2.6);
+    // Horizon branch.
+    const gHe = add(gBox, 'g', { class: 'dit-enc is-hor' });
+    add(gHe, 'rect', { x: L.cX, y: ssCy[0] - L.encH / 2, width: L.cW, height: L.encH, rx: 10 });
+    text(gHe, eCx, ssCy[0] + F.enc * 0.35, 'Horizon Encoder', 'dit-enc-t', F.enc);
+    const gHc = add(gBox, 'g', { class: 'dit-chip' });
+    add(gHc, 'rect', { x: L.cX, y: chipTop, width: L.cW, height: L.chipH, rx: L.chipTwo ? 10 : L.chipH / 2 });
+    let hTxt, hbTxt;
+    if (L.chipTwo) {
+      hTxt = math(gHc, eCx, chipTop + 16, '`Horizon `h` = 3`', F.chip);
+      hbTxt = math(gHc, eCx, chipTop + 31.5, '~h` = `(h − 1)/5` = 0.4`', F.chip);
+    } else {
+      hTxt = math(gHc, L.cX + 16, chipTop + L.chipH / 2 + F.chip * 0.35, '`Horizon `h` = 3`', F.chip, 'start');
+      hbTxt = math(gHc, L.cX + L.cW - 16, chipTop + L.chipH / 2 + F.chip * 0.35, '~h` = `(h − 1)/5` = 0.4`', F.chip, 'end');
     }
-    if (actIn.t > actEnc.b + 4) {
-      gLines.appendChild(svg('line', { x1: actEnc.cx, y1: actIn.t - 1, x2: actEnc.cx, y2: actEnc.b + 5, stroke: TEAL, 'stroke-width': 1.4 }));
-      addArrow(gLines, actEnc.cx, actEnc.b + 2, 'up', TEAL);
-      registerPulse(`M ${actEnc.cx} ${actIn.t - 1} L ${actEnc.cx} ${actEnc.b + 2}`, TEAL, 0.35, 0.62, 2.6);
+
+    // Action branch.
+    const gAe = add(gBox, 'g', { class: 'dit-enc is-act' });
+    add(gAe, 'rect', { x: L.cX, y: yCa - L.aEncH / 2, width: L.cW, height: L.aEncH, rx: 10 });
+    text(gAe, eCx, yCa - 3.5, 'Action Encoder', 'dit-enc-t', F.enc);
+    math(gAe, eCx, yCa + F.f + 2.5, '[E_x(x); E_A(M_{t,h})]', F.f, 'middle', 'is-stone');
+    const sw = (L.cW - 5 * L.slotGap) / 6, slots = [];
+    for (let j = 0; j < D; j++) {
+      const x = L.cX + j * (sw + L.slotGap);
+      const g = add(gBox, 'g', { class: 'dit-slot', role: 'button', tabindex: 0, 'aria-label': `Set the forecast horizon to ${j + 1}` });
+      add(g, 'rect', { x, y: slotTop, width: sw, height: L.slotH, rx: sw > 30 ? 7 : 5 });
+      const t = math(g, x + sw / 2, slotTop + L.slotH / 2 + F.slot * 0.33, 'a_1', F.slot);
+      const pad = text(g, x + sw / 2, slotTop + L.slotH / 2 + F.pad * 0.36, 'PAD', 'dit-mono dit-pad', F.pad);
+      const bit = text(gBox, x + sw / 2, slotTop + L.slotH + (L.chipTwo ? 11.5 : 13), '1', 'dit-mono dit-bit', F.bit);
+      g.addEventListener('click', () => select(j + 1));
+      g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(j + 1); } });
+      slots.push({ g, t, pad, bit, j });
     }
+    math(gBox, eCx, slotTop + L.slotH + (L.chipTwo ? 29 : 33), '`Masked Action `M_{t,h}', F.cap, 'middle', 'dit-cap-l');
 
-    // 4. Side-by-Side Desktop Routing: Dead-Straight Horizon -> Scale & Shift 0 and Action -> Cross-Attention!
-    if (sideBySide) {
-      const busX = block.r + Math.max(14, (horEnc.l - block.r) * 0.44);
-      const r = 6;
-      const y0 = ad[0].cy;
-      const y1 = ad[1].cy;
-      const y2 = ad[2].cy;
-
-      // Dead-straight horizontal Horizon line into Scale & Shift 0.
-      gLines.appendChild(svg('line', { x1: horEnc.l, y1: y0, x2: ad[0].r + 5, y2: y0, stroke: NAVY, 'stroke-width': 1.35, 'stroke-opacity': '0.82' }));
-      // Junction node at (busX, y0) dropping down cleanly to Scale & Shift 1 & 2.
-      gLines.appendChild(svg('circle', { cx: busX, cy: y0, r: 2.3, fill: NAVY }));
-      gLines.appendChild(svg('path', {
-        d: `M ${busX} ${y0} L ${busX} ${y2 - r} Q ${busX} ${y2} ${busX - r} ${y2} L ${ad[2].r + 5} ${y2}`,
-        fill: 'none', stroke: NAVY, 'stroke-width': 1.35, 'stroke-opacity': '0.82',
-      }));
-      // Clean horizontal branch at y1 into Scale & Shift 1.
-      gLines.appendChild(svg('circle', { cx: busX, cy: y1, r: 2.2, fill: NAVY }));
-      gLines.appendChild(svg('line', { x1: busX, y1: y1, x2: ad[1].r + 5, y2: y1, stroke: NAVY, 'stroke-width': 1.35, 'stroke-opacity': '0.82' }));
-      ad.forEach((aBox) => addArrow(gLines, aBox.r + 2, aBox.cy, 'left', NAVY));
-
-      // Three synchronized Horizon Blue pulses.
-      registerPulse(`M ${horEnc.l} ${y0} L ${ad[0].r + 4} ${y0}`, BLUE, 0.28, 0.54, 2.7);
-      registerPulse(`M ${horEnc.l} ${y0} L ${busX} ${y0} L ${busX} ${y1} L ${ad[1].r + 4} ${y1}`, BLUE, 0.36, 0.54, 2.7);
-      registerPulse(`M ${horEnc.l} ${y0} L ${busX} ${y0} L ${busX} ${y2} L ${ad[2].r + 4} ${y2}`, BLUE, 0.44, 0.54, 2.7);
-
-      // Dead-straight horizontal Action Encoder -> Cross-Attention (K,V) with crisp bridge knockout over vertical bus!
-      const yCa = ca.cy;
-      const dAct = `M ${actEnc.l} ${yCa} L ${ca.r + 5} ${yCa}`;
-      gLines.appendChild(svg('line', { x1: busX - 4, y1: yCa, x2: busX + 4, y2: yCa, stroke: '#ffffff', 'stroke-width': 6 }));
-      gLines.appendChild(svg('path', { d: dAct, fill: 'none', stroke: TEAL, 'stroke-width': 1.5 }));
-      addArrow(gLines, ca.r + 2, yCa, 'left', TEAL);
-
-      // Subtle floating K,V label cleanly above the straight teal line.
-      const kvX = (busX + actEnc.l) * 0.5;
-      const kvTx = svg('text', { x: kvX, y: yCa - 6, 'text-anchor': 'middle', fill: TEAL, 'font-family': 'JetBrains Mono, monospace', 'font-size': '9', 'font-weight': '600', 'letter-spacing': '0.03em' });
-      kvTx.textContent = 'K, V';
-      gLines.appendChild(kvTx);
-
-      registerPulse(dAct, TEAL, 0.62, 0.54, 2.8);
-    }
+    R = { tx, fTop, axisY, gS, arc, arcPulse, arcHead, arcLbl, ghosts, ticks, tickLbl, caps, slots, hTxt, hbTxt, ssEls, opEls, tokOut, gT, pTrunk, pHor, pAct, F };
+    apply();
+    paint(hf);
   }
 
-  function updateNetPulses() {
-    if (reduced || !netPaths.length) return;
-    for (let i = 0; i < netPaths.length; i++) {
-      const np = netPaths[i];
-      const u = (clock * np.speed + np.phase) % 1;
-      const pt = np.p.getPointAtLength(u * np.len);
-      let alpha = Math.min(1, u / 0.12, (1 - u) / 0.12);
-      if (np.occlude) {
-        for (let k = 0; k < np.occlude.length; k++) {
-          if (pt.y > np.occlude[k][0] && pt.y < np.occlude[k][1]) { alpha = 0; break; }
-        }
-      }
-      np.dot.setAttribute('cx', pt.x.toFixed(1));
-      np.dot.setAttribute('cy', pt.y.toFixed(1));
-      np.dot.setAttribute('opacity', alpha.toFixed(2));
-    }
+  /* ---------- Continuous part: the source glides and the arc stretches with it ---------- */
+  function paint(v) {
+    if (!R) return;
+    const xs = R.tx(6 - v), xt = R.tx(6), y = L.arcY, c = L.arcBase + L.arcK * v;
+    R.gS.setAttribute('transform', `translate(${xs.toFixed(2)} 0)`);
+    const d = `M${xs.toFixed(2)} ${y}C${xs.toFixed(2)} ${(y - c).toFixed(2)} ${xt} ${(y - c).toFixed(2)} ${xt} ${y - 3}`;
+    R.arc.setAttribute('d', d);
+    R.arcPulse.setAttribute('d', d);
+    const half = L.fs.arc * 2.1, mid = clamp((xs + xt) / 2, half + 2, L.W - half - 2);
+    R.arcLbl.setAttribute('x', mid.toFixed(2));
+    R.arcLbl.setAttribute('y', (y - 0.75 * c - 6).toFixed(2));
   }
 
-  function loop(now) {
-    const dt = last ? Math.min(now - last, 64) / 1000 : 0.016;
-    last = now;
-    if (!document.hidden) {
-      clock += dt;
-      const damp = 1 - Math.exp(-dt * 10.5);
-      animH += (h - animH) * damp;
-      const count = h - 1;
-      for (let i = 0; i < 5; i++) {
-        const active = i < count;
-        const targetA = active ? 1 : 0;
-        const targetX = active ? (i + 1) / (count + 1) : (i < count ? 0.5 : 0.86);
-        ghosts[i].alpha += (targetA - ghosts[i].alpha) * damp;
-        ghosts[i].x += (targetX - ghosts[i].x) * damp;
-      }
-      if (scanT < 1) scanT = Math.min(1, scanT + dt * 1.9);
-      if (burstT < 1) burstT = Math.min(1, burstT + dt * 1.6);
-      drawStage();
-      updateNetPulses();
-    }
-    if (visible && !reduced && !document.hidden) raf = requestAnimationFrame(loop);
-    else raf = 0;
-  }
-
-  function syncLoop() {
-    const run = visible && !reduced && !document.hidden;
-    if (run && !raf) { last = 0; raf = requestAnimationFrame(loop); }
-    else if (!run && raf) { cancelAnimationFrame(raf); raf = 0; }
-  }
-
-  if (typeof IntersectionObserver === 'function') {
-    new IntersectionObserver(([e]) => { visible = e.isIntersecting; syncLoop(); }, { threshold: 0.05 }).observe(root);
-  }
-  document.addEventListener('visibilitychange', syncLoop);
-
-  let roRaf = 0;
-  const qResize = () => {
-    if (!roRaf) roRaf = requestAnimationFrame(() => { roRaf = 0; resizeCanvas(); buildNet(); });
-  };
-  if (typeof ResizeObserver === 'function') {
-    if (stage) new ResizeObserver(qResize).observe(stage);
-    if (netEl) new ResizeObserver(qResize).observe(netEl);
-  } else {
-    addEventListener('resize', qResize, { passive: true });
-  }
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(qResize);
-
-  let cancelNum = null;
-  const curNums = { psnr: 37.3862, ssim: 0.9809, hbar: 0.4, g: [0, 0, 0] };
-
-  function render(animate) {
-    btns.forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.h === h)));
-    seg.sync(!animate);
-
-    $('#ditSkip').textContent = h === 1 ? 'Direct jump · 1 step' : `Direct jump · skip ${h} steps`;
-    $('#ditSkNote').textContent = h === 1
-      ? 'Adjacent step · direct single-step prediction'
-      : h === 2 ? '1 intermediate frame bypassed · zero rollout drift'
-      : `${h - 1} intermediate frames bypassed · zero rollout drift`;
-    $('#ditChipTag').textContent = `Active prefix ${h} / 6`;
-    const hValEl = $('#ditHVal');
-    if (hValEl) hValEl.textContent = String(h);
-
-    slotBtns.forEach((b, j) => {
-      const on = j < h;
-      const changed = b.classList.contains('on') !== on;
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-pressed', String(on));
-      $('i', b).innerHTML = on ? `a<sub>${j + 1}</sub>` : 'PAD';
-      $('b', b).textContent = on ? '1' : '0';
-      if (changed && animate && !reduced) {
-        b.classList.remove('flip');
-        void b.offsetWidth;
-        b.classList.add('flip');
-      }
+  /* ---------- Discrete part ---------- */
+  function apply() {
+    if (!R) return;
+    const s = 6 - h;                                // tick index of the source
+    R.ghosts.forEach((g, k) => { if (g) g.classList.toggle('on', k > s && k < 6); });
+    R.ticks.forEach((t, k) => t.classList.toggle('on', k >= s));
+    R.tickLbl.forEach((t, k) => { t.classList.toggle('on', k >= s); t.classList.toggle('is-end', k === s || k === 6); });
+    R.caps.forEach((c, i) => {
+      const on = i >= s;
+      c.g.classList.toggle('on', on);
+      if (on) setMath(c.t, `a_${i - s + 1}`, R.F.capA);
     });
+    R.slots.forEach((sl) => {
+      const on = sl.j < h;
+      sl.g.classList.toggle('on', on);
+      sl.g.setAttribute('aria-pressed', String(sl.j + 1 === h));
+      if (on) setMath(sl.t, `a_${sl.j + 1}`, R.F.slot);
+      sl.bit.textContent = on ? '1' : '0';
+      sl.bit.classList.toggle('on', on);
+    });
+    setMath(R.arcLbl, `h\` = ${h}\``, R.F.arc);
+    setMath(R.hTxt, `\`Horizon \`h\` = ${h}\``, R.F.chip);
+    setMath(R.hbTxt, `~h\` = \`(h − 1)/5\` = ${((h - 1) / (D - 1)).toFixed(1)}\``, R.F.chip);
+  }
 
-    const targetHbar = (h - 1) / (D - 1);
-    const pct = (targetHbar * 100).toFixed(1) + '%';
-    $('#ditHbarFill').style.width = pct;
-    $('#ditHbarThumb').style.left = pct;
+  /* ---------- Light pulse: the jump, then both conditions, then the latent through the block ---------- */
+  function sweep(path, dur, delay, len) {
+    const n = len || 0.22;
+    path.setAttribute('stroke-dasharray', `${n} ${1 + n * 2}`);
+    pulseTimers.push(setTimeout(() => {
+      path.classList.add('go');
+      const stop = tween(dur, (u) => {
+        const k = u * u * (3 - 2 * u);
+        path.setAttribute('stroke-dashoffset', (n - (1 + n) * k).toFixed(4));
+        path.style.opacity = Math.min(1, Math.sin(Math.PI * u) * 1.6).toFixed(3);
+      }, () => path.classList.remove('go'));
+      pulseCancels.push(stop);
+    }, delay));
+  }
+  function lit(node, delay, hold) {
+    pulseTimers.push(setTimeout(() => {
+      node.classList.add('lit');
+      pulseTimers.push(setTimeout(() => node.classList.remove('lit'), hold || 620));
+    }, delay));
+  }
+  function stopPulse() {
+    pulseTimers.forEach(clearTimeout); pulseTimers = [];
+    pulseCancels.forEach((c) => c()); pulseCancels = [];
+    if (R) $$('.dit-pulse', svgEl).forEach((p) => { p.classList.remove('go'); p.style.opacity = 0; });
+    $$('.lit', svgEl).forEach((n) => n.classList.remove('lit'));
+  }
+  function pulse() {
+    if (reduced || !R || document.hidden) return;
+    stopPulse();
+    sweep(R.arcPulse, 820, 0, 0.26);
+    lit(R.gT, 700, 700);
+    R.pHor.forEach((p, i) => { sweep(p, 900, 420, 0.2); lit(R.ssEls[i], 1150 + i * 70); });
+    sweep(R.pAct, 900, 420, 0.24);
+    lit(R.opEls[1], 1180);
+    sweep(R.pTrunk, 1250, 1150, 0.16);
+    lit(R.tokOut, 2250, 700);
+  }
 
-    if (animate && !reduced) {
-      netNodes.adaln.forEach((strip, idx) => {
-        strip.classList.remove('flash');
-        void strip.offsetWidth;
-        strip.style.setProperty('--fi', idx);
-        strip.classList.add('flash');
-      });
-      if (netNodes.crossAttn) {
-        netNodes.crossAttn.classList.remove('flash-act');
-        void netNodes.crossAttn.offsetWidth;
-        netNodes.crossAttn.classList.add('flash-act');
-      }
-    }
+  /* ---------- Side panel: verbatim readouts and three 6-horizon profiles ---------- */
+  const at = (t, k) => row(t, `0|h=${k}`);
+  const sections = $$('.dit-ab', root);
+  const all = [];
+  sections.forEach((s) => { for (let k = 1; k <= D; k++) { const r = at(s.dataset.t, k); if (r) all.push(r.num[0], r.num[1]); } });
+  const yLo = all.length ? Math.floor(Math.min.apply(null, all)) : 0, yHi = all.length ? Math.ceil(Math.max.apply(null, all)) : 1;
+  const PW = 360, PH = 60, px = (k) => 30 + (k - 1) * 60, py = (v) => 8 + (yHi - v) / (yHi - yLo) * (PH - 16);
+  const profs = sections.map((s) => {
+    const id = s.dataset.t, data = [];
+    for (let k = 1; k <= D; k++) data.push(at(id, k));
+    const heads = $$(`#${id} thead tr:nth-child(2) th`).map((th) => th.textContent.trim());
+    const names = [heads[0] || 'Ours', heads[1] || 'Ablated'];
+    const holder = $('.dit-prof', s);
+    const g = svg('svg', { viewBox: `0 0 ${PW} ${PH}`, class: 'dit-prof-svg', 'aria-hidden': 'true' });
+    holder.appendChild(g);
+    const line = (i) => data.map((r, k) => `${k ? 'L' : 'M'}${px(k + 1)} ${py(r.num[i]).toFixed(2)}`).join('');
+    add(g, 'line', { x1: 22, y1: PH - 4, x2: PW - 22, y2: PH - 4, class: 'dit-prof-base' });
+    text(g, 2, py(yHi) + 3.2, String(yHi), 'dit-mono dit-prof-y', 9, 'start');
+    text(g, 2, py(yLo) + 3.2, String(yLo), 'dit-mono dit-prof-y', 9, 'start');
+    add(g, 'path', { d: line(0) + data.slice().reverse().map((r, k) => `L${px(D - k)} ${py(r.num[1]).toFixed(2)}`).join('') + 'Z', class: 'dit-prof-gap' });
+    const mark = add(g, 'line', { class: 'dit-prof-mark' });
+    add(g, 'path', { d: line(1), class: 'dit-prof-b' });
+    add(g, 'path', { d: line(0), class: 'dit-prof-a' });
+    const dotsB = data.map((r, k) => add(g, 'circle', { cx: px(k + 1), cy: py(r.num[1]), r: 2.6, class: 'dit-prof-db' }));
+    const dotsA = data.map((r, k) => add(g, 'circle', { cx: px(k + 1), cy: py(r.num[0]), r: 3, class: 'dit-prof-da' }));
+    const xs = el('div', { class: 'dit-prof-x', role: 'group', 'aria-label': 'Forecast horizon' });
+    const tip = el('div', { class: 'dit-tip', 'aria-hidden': 'true' });
+    const cols = data.map((r, k) => {
+      const b = el('button', { type: 'button', 'aria-label': `Horizon ${k + 1}. ${names[0]} ${r.text[0]} dB. ${names[1]} ${r.text[1]} dB.` }, `<span>${k + 1}</span>`);
+      const show = () => {
+        tip.innerHTML = `<i>h = ${k + 1}</i><b>${r.text[0]}</b><span>${r.text[1]}</span><em>+${(r.num[0] - r.num[1]).toFixed(2)} dB</em>`;
+        tip.style.left = `${(k + 0.5) / D * 100}%`;
+        tip.dataset.edge = k === 0 ? 'l' : k === D - 1 ? 'r' : '';
+        tip.classList.add('on');
+      };
+      const hide = () => tip.classList.remove('on');
+      b.addEventListener('pointerenter', show); b.addEventListener('focus', show);
+      b.addEventListener('pointerleave', hide); b.addEventListener('blur', hide);
+      b.addEventListener('click', () => select(k + 1));
+      xs.appendChild(b);
+      return b;
+    });
+    holder.appendChild(xs); holder.appendChild(tip);
+    const tbl = $('.dit-ab-t', s);
+    tbl.innerHTML =
+      `<div role="row" class="is-head"><span role="columnheader"></span><span role="columnheader">PSNR</span><span role="columnheader">SSIM</span></div>` +
+      `<div role="row" class="is-a"><span role="rowheader"><i></i>${names[0]}</span><span role="cell" class="num"></span><span role="cell" class="num"></span></div>` +
+      `<div role="row" class="is-b"><span role="rowheader"><i></i>${names[1]}</span><span role="cell" class="num"></span><span role="cell" class="num"></span></div>`;
+    const cells = $$('[role="cell"]', tbl);
+    return { data, mark, dotsA, dotsB, cols, cells, delta: $('.dit-ab-d b', s), gain: (k) => data[k - 1].num[0] - data[k - 1].num[1] };
+  });
 
+  const outPsnr = $('#ditPsnr'), outSsim = $('#ditSsim');
+  const cur = { psnr: NaN, ssim: NaN, g: profs.map(() => NaN) };
+  function readouts(animate) {
     const base = at('tab-mixed', h);
-    const targetPsnr = base ? base.num[0] : curNums.psnr;
-    const targetSsim = base ? base.num[2] : curNums.ssim;
-    const targetGains = groups.map((_, gi) => gains[gi][h - 1]);
-
-    groups.forEach((g, gi) => {
-      const r = at(g.dataset.t, h);
-      if (r) $('dd span', g).textContent = `${r.text[0]} vs ${r.text[1]}`;
-      $$('.spark button', g).forEach((b, j) => b.classList.toggle('on', j === h - 1));
+    $('#ditHNow').textContent = h;
+    $('#ditLgH').textContent = h;
+    $('#ditLgHs').textContent = h === 1 ? 'step' : 'steps';
+    $('#ditLgSkip').innerHTML = h === 1 ? 'No intermediate frame in between' : `<b class="num">${h - 1}</b> intermediate ${h === 2 ? 'frame' : 'frames'} never generated`;
+    $('#ditLgAct').innerHTML = h === 1 ? 'a<sub>1</sub>' : h === 2 ? 'a<sub>1</sub>, a<sub>2</sub>' : `a<sub>1</sub> … a<sub>${h}</sub>`;
+    profs.forEach((p) => {
+      const r = p.data[h - 1];
+      p.cells[0].textContent = r.text[0]; p.cells[1].textContent = r.text[2];
+      p.cells[2].textContent = r.text[1]; p.cells[3].textContent = r.text[3];
+      p.mark.setAttribute('x1', px(h)); p.mark.setAttribute('x2', px(h));
+      p.mark.setAttribute('y1', py(r.num[0])); p.mark.setAttribute('y2', py(r.num[1]));
+      p.dotsA.forEach((d, k) => { d.classList.toggle('on', k === h - 1); d.setAttribute('r', k === h - 1 ? 5 : 3); });
+      p.dotsB.forEach((d, k) => { d.classList.toggle('on', k === h - 1); d.setAttribute('r', k === h - 1 ? 4.2 : 2.6); });
+      p.cols.forEach((b, k) => b.setAttribute('aria-pressed', String(k === h - 1)));
     });
-
-    if (reduced) {
-      animH = h;
-      const count = h - 1;
-      for (let i = 0; i < 5; i++) {
-        ghosts[i].alpha = i < count ? 1 : 0;
-        ghosts[i].x = i < count ? (i + 1) / (count + 1) : 0.86;
-      }
-      drawStage();
-    }
-
+    const tgt = { psnr: base ? base.num[0] : NaN, ssim: base ? base.num[2] : NaN, g: profs.map((p) => p.gain(h)) };
+    const final = () => {
+      cur.psnr = tgt.psnr; cur.ssim = tgt.ssim; cur.g = tgt.g.slice();
+      if (base) { outPsnr.textContent = base.text[0]; outSsim.textContent = base.text[2]; }
+      profs.forEach((p, i) => { p.delta.textContent = `+${tgt.g[i].toFixed(2)}`; });
+    };
     if (cancelNum) { cancelNum(); cancelNum = null; }
-    if (!animate || reduced) {
-      curNums.psnr = targetPsnr; curNums.ssim = targetSsim; curNums.hbar = targetHbar;
-      curNums.g = targetGains.slice();
-      $('#ditHbar').textContent = targetHbar.toFixed(1);
-      if (base) {
-        $('#ditPsnr').innerHTML = `${base.text[0]}<small>dB</small>`;
-        $('#ditSsim').innerHTML = `SSIM <b>${base.text[2]}</b>`;
-      }
-      groups.forEach((g, gi) => { $('dd b', g).textContent = `+${targetGains[gi].toFixed(2)} dB`; });
-      return;
-    }
-
-    const from = { psnr: curNums.psnr, ssim: curNums.ssim, hbar: curNums.hbar, g: curNums.g.slice() };
-    cancelNum = tween(360, (u) => {
+    if (!animate || reduced || !Number.isFinite(cur.psnr)) { final(); return; }
+    const from = { psnr: cur.psnr, ssim: cur.ssim, g: cur.g.slice() };
+    cancelNum = tween(420, (u) => {
       const k = easeOutExpo(u);
-      curNums.psnr = from.psnr + (targetPsnr - from.psnr) * k;
-      curNums.ssim = from.ssim + (targetSsim - from.ssim) * k;
-      curNums.hbar = from.hbar + (targetHbar - from.hbar) * k;
-      $('#ditHbar').textContent = curNums.hbar.toFixed(1);
-      $('#ditPsnr').innerHTML = `${curNums.psnr.toFixed(4)}<small>dB</small>`;
-      $('#ditSsim').innerHTML = `SSIM <b>${curNums.ssim.toFixed(4)}</b>`;
-      groups.forEach((g, gi) => {
-        curNums.g[gi] = from.g[gi] + (targetGains[gi] - from.g[gi]) * k;
-        $('dd b', g).textContent = `+${curNums.g[gi].toFixed(2)} dB`;
-      });
-    }, () => {
-      cancelNum = null;
-      curNums.psnr = targetPsnr; curNums.ssim = targetSsim; curNums.hbar = targetHbar;
-      curNums.g = targetGains.slice();
-      $('#ditHbar').textContent = targetHbar.toFixed(1);
-      if (base) {
-        $('#ditPsnr').innerHTML = `${base.text[0]}<small>dB</small>`;
-        $('#ditSsim').innerHTML = `SSIM <b>${base.text[2]}</b>`;
-      }
-      groups.forEach((g, gi) => { $('dd b', g).textContent = `+${targetGains[gi].toFixed(2)} dB`; });
-    });
+      cur.psnr = from.psnr + (tgt.psnr - from.psnr) * k;
+      cur.ssim = from.ssim + (tgt.ssim - from.ssim) * k;
+      outPsnr.textContent = cur.psnr.toFixed(4);
+      outSsim.textContent = cur.ssim.toFixed(4);
+      profs.forEach((p, i) => { cur.g[i] = from.g[i] + (tgt.g[i] - from.g[i]) * k; p.delta.textContent = `+${cur.g[i].toFixed(2)}`; });
+    }, () => { cancelNum = null; final(); });
   }
 
-  function selectHorizon(nextH) {
-    if (nextH === h) return;
-    h = nextH;
-    clock = 0.02;
-    scanT = 0;
-    burstT = 0;
-    render(true);
+  /* ---------- Selection ---------- */
+  function select(next, instant) {
+    next = clamp(Math.round(next), 1, D);
+    if (next === h && !instant) return;
+    h = next;
+    root.dataset.h = h;
+    btns.forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.h === h)));
+    seg.sync(!!instant);
+    apply();
+    readouts(!instant);
+    if (cancelH) { cancelH(); cancelH = null; }
+    if (instant || reduced) { hf = h; paint(hf); return; }
+    const from = hf;
+    cancelH = tween(620, (u) => { hf = from + (h - from) * easeOutExpo(u); paint(hf); }, () => { cancelH = null; hf = h; paint(hf); });
+    pulse();
   }
+  btns.forEach((b) => b.addEventListener('click', () => select(+b.dataset.h)));
 
-  btns.forEach((b) => b.addEventListener('click', () => selectHorizon(+b.dataset.h)));
-  slotBtns.forEach((b) => b.addEventListener('click', () => selectHorizon(+b.dataset.slot)));
+  /* ---------- Layout, visibility and idle rhythm ---------- */
+  function fit() {
+    const w = plate.clientWidth;
+    if (!w) return;
+    const next = w >= 540 ? 'wide' : 'narrow';
+    if (next === mode) return;
+    stopPulse();
+    mode = next; L = LAYOUT[mode];
+    build();
+  }
+  let fitRaf = 0;
+  const queueFit = () => { if (!fitRaf) fitRaf = requestAnimationFrame(() => { fitRaf = 0; fit(); }); };
+  if (typeof ResizeObserver === 'function') new ResizeObserver(queueFit).observe(plate);
+  else addEventListener('resize', queueFit, { passive: true });
 
   const p = pin('dit');
-  if (p) { h = Math.max(1, Math.min(D, +p || 3)); animH = h; }
-  resizeCanvas();
-  render(false);
-  requestAnimationFrame(buildNet);
+  if (p) h = clamp(Math.round(+p) || 3, 1, D);
+  hf = h;
+  fit();
+  if (!R) { mode = 'wide'; L = LAYOUT.wide; build(); }
+  select(h, true);
+
+  let seen = false;
+  if (!reduced) {
+    onVisible(plate, () => setTimeout(pulse, 500));
+    if (typeof IntersectionObserver === 'function') {
+      new IntersectionObserver(([e]) => { seen = e.isIntersecting; }, { threshold: 0.3 }).observe(plate);
+    }
+    setInterval(() => { if (seen && !document.hidden && !cancelH) pulse(); }, 9000);
+  }
 })();
