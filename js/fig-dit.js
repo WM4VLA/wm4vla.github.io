@@ -1,10 +1,12 @@
 // Chapter 2, Part B. Horizon-conditioned skip-dynamics DiT:
 // 1) Interactive 3D isometric crystal filmstrip canvas with smooth spring-interpolated bypassed planes,
 //    live target trajectory progression, overhead luminous skip-jump photon arc, and holographic scanline.
-// 2) Live animated DiT block conditioning flow (clickable action mask tokens, horizon gauge, flowing SVG signals).
+// 2) NVIDIA GEAR-style interactive DiT Block network architecture (Video Latent -> AdaLN -> Self-Attention ->
+//    AdaLN -> Cross-Attention -> AdaLN -> FFN -> Updated Latent with residual skip rails, 3-tap Horizon
+//    AdaLN modulation bus, and Masked Action -> Action Encoder -> Cross-Attention K,V injection).
 // 3) Interactive ablation sparklines and 60fps rolling metrics read from the static tables.
 (function () {
-  const { $, $$, el, row, pin, reduced, clamp, easeOutExpo, smoothstep, tween, enhanceSeg } = window.WM;
+  const { $, $$, el, svg, row, pin, reduced, clamp, easeOutExpo, smoothstep, tween, enhanceSeg } = window.WM;
   const root = $('#dit');
   if (!root) return;
   const D = 6;
@@ -31,16 +33,10 @@
     });
   });
 
-  // HiDPI Isometric 3D Crystal Filmstrip Canvas + SVG Wire Photon Sync.
+  /* ---------- Part 1: HiDPI Isometric 3D Crystal Filmstrip Canvas ---------- */
   const stage = $('#ditStage', root);
   const canvas = $('#ditCanvas', root);
   const ctx = canvas && canvas.getContext ? canvas.getContext('2d') : null;
-  const dot1 = $('.dit-wires .d1', root);
-  const dot2 = $('.dit-wires .d2', root);
-  const wire1 = $('.dit-wires .w1', root);
-  const wire2 = $('.dit-wires .w2', root);
-  const wireLen1 = wire1 && wire1.getTotalLength ? wire1.getTotalLength() : 62;
-  const wireLen2 = wire2 && wire2.getTotalLength ? wire2.getTotalLength() : 62;
 
   let h = 3;
   let animH = 3;
@@ -82,7 +78,6 @@
     roundRectPath(c, x, y, w, hBox, 10);
     c.clip();
 
-    // Soft studio background gradient.
     const bg = c.createLinearGradient(x, y, x, y + hBox);
     if (isTarget) {
       bg.addColorStop(0, '#F5FAFF');
@@ -98,7 +93,6 @@
     c.fillStyle = bg;
     c.fillRect(x, y, w, hBox);
 
-    // Subtle conveyor belt band.
     const beltY = y + hBox * 0.64;
     const beltH = hBox * 0.22;
     c.fillStyle = isTarget ? 'rgba(0, 113, 227, 0.14)' : 'rgba(29, 29, 31, 0.08)';
@@ -107,23 +101,19 @@
     c.lineWidth = 1;
     c.beginPath(); c.moveTo(x, beltY); c.lineTo(x + w, beltY); c.stroke();
 
-    // Subtle ticks along belt moving with progress.
     c.strokeStyle = isTarget ? 'rgba(0, 113, 227, 0.22)' : 'rgba(29, 29, 31, 0.12)';
     const offset = (progress * 26) % 14;
     for (let tx = x - 14 + offset; tx < x + w + 14; tx += 14) {
       c.beginPath(); c.moveTo(tx, beltY + 3); c.lineTo(tx - 4, beltY + beltH - 3); c.stroke();
     }
 
-    // Target ball smoothly translating right along the belt with horizon h.
     const bx = x + w * (0.22 + progress * 0.54);
     const by = beltY + beltH * 0.34;
     const br = Math.max(5.5, w * 0.075);
 
-    // Ball floor shadow.
     c.fillStyle = 'rgba(13, 53, 97, 0.18)';
     c.beginPath(); c.ellipse(bx, by + br * 0.95, br * 1.05, br * 0.32, 0, 0, Math.PI * 2); c.fill();
 
-    // Ball sphere.
     const ballGrad = c.createRadialGradient(bx - br * 0.3, by - br * 0.35, br * 0.15, bx, by, br);
     if (isTarget) {
       ballGrad.addColorStop(0, '#72C2FF');
@@ -137,7 +127,6 @@
     c.fillStyle = ballGrad;
     c.beginPath(); c.arc(bx, by, br, 0, Math.PI * 2); c.fill();
 
-    // Minimalist Franka gripper arm descending cleanly toward the ball intercept point.
     const gx = x + w * (0.64 - (1 - progress) * 0.18);
     const gy = y + hBox * (0.20 + progress * 0.24);
     c.strokeStyle = isTarget ? '#15467A' : '#3A3D45';
@@ -150,7 +139,6 @@
     c.lineTo(gx, gy);
     c.stroke();
 
-    // Parallel gripper fingers.
     const fw = Math.max(5, w * 0.075), fh = Math.max(6, hBox * 0.12);
     c.lineWidth = 1.6;
     c.beginPath();
@@ -160,7 +148,6 @@
     c.lineTo(gx + fw, gy + fh);
     c.stroke();
 
-    // Optical corner reticles on forecast frame.
     if (isTarget) {
       const m = 6, len = 7;
       c.strokeStyle = 'rgba(0, 113, 227, 0.55)';
@@ -173,7 +160,6 @@
       c.stroke();
     }
 
-    // Holographic scanline sweep on target arrival.
     if (isTarget && scanPos >= 0 && scanPos <= 1) {
       const sx = x + scanPos * (w + 36) - 18;
       const sg = c.createLinearGradient(sx - 18, y, sx + 18, y);
@@ -193,13 +179,12 @@
     ctx.clearRect(0, 0, cW, cH);
 
     const compact = cW < 440;
-    const fw = clamp(cW * (compact ? 0.27 : 0.225), 86, 144);
+    const fw = clamp(cW * (compact ? 0.27 : 0.22), 86, 138);
     const fh = fw * 0.72;
     const xSrc = compact ? fw * 0.5 + 8 : cW * 0.165;
     const xTgt = compact ? cW - fw * 0.5 - 8 : cW * 0.835;
-    const yMid = cH * (compact ? 0.49 : 0.53);
+    const yMid = cH * (compact ? 0.49 : 0.52);
 
-    // 1. Subtle studio optical baseline connecting o_{t-h} -> o_t.
     ctx.save();
     ctx.strokeStyle = 'rgba(13, 53, 97, 0.08)';
     ctx.lineWidth = 1;
@@ -210,14 +195,12 @@
     ctx.stroke();
     ctx.restore();
 
-    // 2. Soft Horizon Blue ambient glow under the target forecast frame.
     const aura = ctx.createRadialGradient(xTgt, yMid, fw * 0.15, xTgt, yMid, fw * 0.95);
     aura.addColorStop(0, 'rgba(0, 113, 227, 0.14)');
     aura.addColorStop(1, 'rgba(0, 113, 227, 0)');
     ctx.fillStyle = aura;
     ctx.beginPath(); ctx.arc(xTgt, yMid, fw * 0.95, 0, Math.PI * 2); ctx.fill();
 
-    // 3. Bypassed isometric crystal ghost planes (echoing WM4VLA tilted frame geometry).
     const spanL = xSrc + fw * 0.5 + (compact ? 14 : 26);
     const spanR = xTgt - fw * 0.5 - (compact ? 14 : 26);
     const gw = clamp(fw * (animH >= 4.5 ? 0.24 : 0.30), 20, 38);
@@ -227,15 +210,14 @@
       const g = ghosts[i];
       if (g.alpha < 0.02) continue;
       const gx = spanL + g.x * Math.max(12, spanR - spanL);
-      const gy = yMid + Math.sin(clock * 1.4 + i * 0.9) * 1.6;
+      const gy = yMid + Math.sin(clock * 1.4 + i * 0.9) * 1.5;
       const sc = 0.84 + 0.16 * g.alpha;
 
       ctx.save();
       ctx.globalAlpha = g.alpha * 0.85;
       ctx.translate(gx, gy);
-      ctx.transform(sc, -0.11 * sc, 0, sc, 0, 0); // subtle isometric perspective plane!
+      ctx.transform(sc, -0.11 * sc, 0, sc, 0, 0);
 
-      // Translucent bypassed crystal plane.
       roundRectPath(ctx, -gw * 0.5, -gh * 0.5, gw, gh, 6);
       ctx.fillStyle = 'rgba(240, 244, 249, 0.78)';
       ctx.fill();
@@ -245,7 +227,6 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Faint ghost ball position + diagonal bypass slash.
       const frac = (i + 1) / Math.max(2, animH);
       ctx.fillStyle = 'rgba(142, 142, 147, 0.25)';
       ctx.beginPath();
@@ -258,11 +239,9 @@
       ctx.moveTo(-gw * 0.32, gh * 0.34);
       ctx.lineTo(gw * 0.32, -gh * 0.34);
       ctx.stroke();
-
       ctx.restore();
     }
 
-    // 4. Source Frame o_{t-h}.
     const sx = xSrc - fw * 0.5, sy = yMid - fh * 0.5;
     ctx.save();
     ctx.shadowColor = 'rgba(13, 53, 97, 0.12)';
@@ -278,7 +257,6 @@
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // 5. Target Forecast Frame ô_t.
     const tx = xTgt - fw * 0.5, ty = yMid - fh * 0.5;
     const cycle = (clock * 0.52) % 1;
     const landScan = cycle > 0.62 ? (cycle - 0.62) / 0.30 : (scanT < 1 ? scanT : -1);
@@ -296,7 +274,6 @@
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Crisp outer Horizon Blue pulse halo on landing or horizon switch.
     const ringF = burstT < 1 ? burstT : (cycle > 0.60 && cycle < 0.96 ? (cycle - 0.60) / 0.36 : -1);
     if (ringF >= 0 && ringF <= 1) {
       const expand = 4 + 10 * smoothstep(ringF);
@@ -307,16 +284,13 @@
       ctx.stroke();
     }
 
-    // 6. Overhead Luminous Skip-Jump Warp Arc.
     const arcY0 = sy - 5, arcX0 = xSrc, arcX1 = xTgt, arcMid = cW * 0.5, arcCtrlY = -12;
     ctx.save();
-    // Soft ribbon glow.
     ctx.strokeStyle = 'rgba(0, 113, 227, 0.14)';
     ctx.lineWidth = 6;
     ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(arcX0, arcY0); ctx.quadraticCurveTo(arcMid, arcCtrlY, arcX1, arcY0); ctx.stroke();
 
-    // Precision Horizon Blue arc line.
     const arcGrad = ctx.createLinearGradient(arcX0, arcY0, arcX1, arcY0);
     arcGrad.addColorStop(0, '#AED0EA');
     arcGrad.addColorStop(0.5, '#0071E3');
@@ -325,7 +299,6 @@
     ctx.lineWidth = 1.75;
     ctx.beginPath(); ctx.moveTo(arcX0, arcY0); ctx.quadraticCurveTo(arcMid, arcCtrlY, arcX1, arcY0); ctx.stroke();
 
-    // Landing chevron arrow at target top bezel.
     ctx.fillStyle = '#0071E3';
     ctx.beginPath();
     ctx.moveTo(arcX1, arcY0 + 3);
@@ -334,7 +307,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // 60fps Luminous Photon Comet soaring across the skip arc.
     if (!reduced) {
       const u = smoothstep(cycle / 0.64);
       const alive = cycle < 0.72 ? Math.min(1, cycle / 0.05, (0.72 - cycle) / 0.1) : 0;
@@ -362,28 +334,230 @@
     }
     ctx.restore();
 
-    // 7. Crisp optical labels beneath source & forecast frames.
     ctx.save();
     ctx.textAlign = 'center';
     ctx.font = 'italic 500 14.5px "STIX Two Text", Georgia, serif';
     ctx.fillStyle = '#1d1d1f';
-    ctx.fillText('oₜ₋ₕ', xSrc, sy + fh + 20);
+    ctx.fillText('oₜ₋ₕ', xSrc, sy + fh + 18);
     ctx.fillStyle = '#0071E3';
-    ctx.fillText('ôₜ', xTgt, ty + fh + 20);
+    ctx.fillText('ôₜ', xTgt, ty + fh + 18);
     ctx.font = '500 10px "JetBrains Mono", monospace';
     ctx.fillStyle = '#86868b';
-    ctx.fillText('SOURCE', xSrc, sy + fh + 34);
+    ctx.fillText('SOURCE', xSrc, sy + fh + 32);
     ctx.fillStyle = '#2B6CA8';
-    ctx.fillText('FORECAST', xTgt, ty + fh + 34);
+    ctx.fillText('FORECAST', xTgt, ty + fh + 32);
     ctx.restore();
   }
 
-  function updateWireDots() {
-    if (reduced || !wire1 || !wire2 || !dot1 || !dot2 || !wire1.getPointAtLength) return;
-    const p1 = wire1.getPointAtLength(((clock * 0.72) % 1) * wireLen1);
-    const p2 = wire2.getPointAtLength((((clock * 0.72) + 0.45) % 1) * wireLen2);
-    dot1.setAttribute('cx', p1.x.toFixed(1)); dot1.setAttribute('cy', p1.y.toFixed(1));
-    dot2.setAttribute('cx', p2.x.toFixed(1)); dot2.setAttribute('cy', p2.y.toFixed(1));
+  /* ---------- Part 2: DOM-Registered NVIDIA GEAR-Style DiT Block Network SVG ---------- */
+  const netEl = $('#ditNet', root);
+  const netSvg = $('#ditNetSvg', root);
+  const netNodes = {
+    latIn: $('#netLatIn', root),
+    latOut: $('#netLatOut', root),
+    block: $('#netBlock', root),
+    adaln: $$('.net-adaln', root),
+    selfAttn: $('#netSelfAttn', root),
+    crossAttn: $('#netCrossAttn', root),
+    ffn: $('#netFfn', root),
+    horEnc: $('#netHorEnc', root),
+    horIn: $('#netHorIn', root),
+    actEnc: $('#netActEnc', root),
+    actIn: $('#netActIn', root),
+  };
+
+  let netPaths = [];
+
+  function boxOf(node, base) {
+    const r = node.getBoundingClientRect();
+    return {
+      l: r.left - base.left,
+      r: r.right - base.left,
+      t: r.top - base.top,
+      b: r.bottom - base.top,
+      cx: (r.left + r.right) * 0.5 - base.left,
+      cy: (r.top + r.bottom) * 0.5 - base.top,
+      w: r.width,
+      h: r.height,
+    };
+  }
+
+  function addArrow(parent, x, y, dir, color) {
+    let pts;
+    if (dir === 'down') pts = `${x},${y} ${x - 3.6},${y - 5.6} ${x + 3.6},${y - 5.6}`;
+    else if (dir === 'up') pts = `${x},${y} ${x - 3.6},${y + 5.6} ${x + 3.6},${y + 5.6}`;
+    else if (dir === 'left') pts = `${x},${y} ${x + 5.8},${y - 3.6} ${x + 5.8},${y + 3.6}`;
+    else pts = `${x},${y} ${x - 5.8},${y - 3.6} ${x - 5.8},${y + 3.6}`;
+    parent.appendChild(svg('polygon', { points: pts, fill: color }));
+  }
+
+  function buildNet() {
+    if (!netEl || !netSvg || !netNodes.block) return;
+    const base = netEl.getBoundingClientRect();
+    if (!base.width || !base.height) return;
+    const W = base.width, H = base.height;
+    netSvg.setAttribute('viewBox', `0 0 ${W.toFixed(1)} ${H.toFixed(1)}`);
+    netSvg.textContent = '';
+    netPaths = [];
+
+    const latIn = boxOf(netNodes.latIn, base);
+    const latOut = boxOf(netNodes.latOut, base);
+    const block = boxOf(netNodes.block, base);
+    const ad = netNodes.adaln.map((n) => boxOf(n, base));
+    const sa = boxOf(netNodes.selfAttn, base);
+    const ca = boxOf(netNodes.crossAttn, base);
+    const ffn = boxOf(netNodes.ffn, base);
+    const horEnc = boxOf(netNodes.horEnc, base);
+    const horIn = boxOf(netNodes.horIn, base);
+    const actEnc = boxOf(netNodes.actEnc, base);
+    const actIn = boxOf(netNodes.actIn, base);
+
+    const gLines = svg('g', { class: 'net-wires' });
+    const gPulses = svg('g', { class: 'net-pulses' });
+    netSvg.appendChild(gLines);
+    netSvg.appendChild(gPulses);
+
+    const BLUE = '#0071E3';
+    const NAVY = '#15467A';
+    const TEAL = '#0F766E';
+    const SLATE = '#5c6470';
+
+    const occluders = [ad[0], sa, ad[1], ca, ad[2], ffn].map((b) => [b.t + 1, b.b - 1]);
+    const registerPulse = (d, color, phase, speed, radius, occlude) => {
+      const p = svg('path', { d, fill: 'none', stroke: 'none' });
+      gLines.appendChild(p);
+      const len = p.getTotalLength ? p.getTotalLength() : 0;
+      if (len < 6) return;
+      const dot = svg('circle', { class: 'net-dot', r: radius || 3.1, fill: color });
+      gPulses.appendChild(dot);
+      netPaths.push({ p, len, dot, phase, speed, occlude: occlude ? occluders : null });
+    };
+
+    // 1. Main Vertical Video Latent Spine inside DiT Block.
+    const xMain = sa.cx;
+    const spineSegs = [
+      [latIn.b + 2, ad[0].t - 2, true],
+      [ad[0].b, sa.t - 2, true],
+      [sa.b, ad[1].t - 2, true],
+      [ad[1].b, ca.t - 2, true],
+      [ca.b, ad[2].t - 2, true],
+      [ad[2].b, ffn.t - 2, true],
+      [ffn.b, latOut.t - 2, true],
+    ];
+    spineSegs.forEach(([y1, y2, arr]) => {
+      if (y2 <= y1) return;
+      gLines.appendChild(svg('line', { x1: xMain, y1, x2: xMain, y2: arr ? y2 - 3 : y2, stroke: SLATE, 'stroke-width': 1.4 }));
+      if (arr) addArrow(gLines, xMain, y2, 'down', SLATE);
+    });
+    // Continuous downward latent stream pulse from top Video Latent to bottom Updated Latent (passes cleanly behind layer cards).
+    registerPulse(`M ${xMain} ${latIn.b + 2} L ${xMain} ${latOut.t - 4}`, BLUE, 0.0, 0.42, 3.0, true);
+    registerPulse(`M ${xMain} ${latIn.b + 2} L ${xMain} ${latOut.t - 4}`, BLUE, 0.5, 0.42, 3.0, true);
+
+    // 2. Three Crisp Left-Side Residual Skip Connections (+ sum nodes, NVIDIA GEAR DiT signature).
+    const xRes = block.l + 11;
+    const resGroups = [
+      { yTop: ad[0].t - 7, yBot: (sa.b + ad[1].t) * 0.5 },
+      { yTop: (sa.b + ad[1].t) * 0.5, yBot: (ca.b + ad[2].t) * 0.5 },
+      { yTop: (ca.b + ad[2].t) * 0.5, yBot: ffn.b + 9 },
+    ];
+    resGroups.forEach((rg) => {
+      const r = 6;
+      const dRes = `M ${xMain} ${rg.yTop} L ${xRes + r} ${rg.yTop} Q ${xRes} ${rg.yTop} ${xRes} ${rg.yTop + r} L ${xRes} ${rg.yBot - r} Q ${xRes} ${rg.yBot} ${xRes + r} ${rg.yBot} L ${xMain - 5.5} ${rg.yBot}`;
+      gLines.appendChild(svg('path', { d: dRes, fill: 'none', stroke: 'rgba(92, 100, 112, 0.42)', 'stroke-width': 1.15 }));
+      // Crisp '+' residual addition circle on the main vertical spine.
+      gLines.appendChild(svg('circle', { cx: xMain, cy: rg.yBot, r: 5.2, fill: '#fff', stroke: SLATE, 'stroke-width': 1.15 }));
+      gLines.appendChild(svg('line', { x1: xMain - 2.6, y1: rg.yBot, x2: xMain + 2.6, y2: rg.yBot, stroke: SLATE, 'stroke-width': 1.15 }));
+      gLines.appendChild(svg('line', { x1: xMain, y1: rg.yBot - 2.6, x2: xMain, y2: rg.yBot + 2.6, stroke: SLATE, 'stroke-width': 1.15 }));
+    });
+
+    // 3. Input -> Encoder Vertical Arrows inside Right Conditioning Column.
+    if (horIn.t > horEnc.b + 4) {
+      gLines.appendChild(svg('line', { x1: horEnc.cx, y1: horIn.t - 1, x2: horEnc.cx, y2: horEnc.b + 5, stroke: BLUE, 'stroke-width': 1.6 }));
+      addArrow(gLines, horEnc.cx, horEnc.b + 2, 'up', BLUE);
+      registerPulse(`M ${horEnc.cx} ${horIn.t - 1} L ${horEnc.cx} ${horEnc.b + 2}`, BLUE, 0.1, 0.65, 2.8);
+    }
+    if (actIn.t > actEnc.b + 4) {
+      gLines.appendChild(svg('line', { x1: actEnc.cx, y1: actIn.t - 1, x2: actEnc.cx, y2: actEnc.b + 5, stroke: TEAL, 'stroke-width': 1.6 }));
+      addArrow(gLines, actEnc.cx, actEnc.b + 2, 'up', TEAL);
+      registerPulse(`M ${actEnc.cx} ${actIn.t - 1} L ${actEnc.cx} ${actEnc.b + 2}`, TEAL, 0.35, 0.65, 2.8);
+    }
+
+    // 4. Side-by-Side Desktop Routing (Horizon 3-Tap AdaLN Bus + Action -> Cross-Attention K,V).
+    const sideBySide = horEnc.l > block.r + 8;
+    if (sideBySide) {
+      const busX = block.r + Math.max(12, (horEnc.l - block.r) * 0.42);
+      const r = 6;
+      const yH = horEnc.cy;
+
+      // Trunk from Horizon Encoder left port to busX, then down through all 3 AdaLN taps.
+      const dTop = Math.abs(yH - ad[0].cy) < 4
+        ? `M ${horEnc.l} ${ad[0].cy} L ${ad[0].r + 5} ${ad[0].cy}`
+        : `M ${horEnc.l} ${yH} L ${busX + r} ${yH} Q ${busX} ${yH} ${busX} ${yH + (ad[0].cy > yH ? r : -r)} L ${busX} ${ad[0].cy - (ad[0].cy > yH ? r : -r)} Q ${busX} ${ad[0].cy} ${busX - r} ${ad[0].cy} L ${ad[0].r + 5} ${ad[0].cy}`;
+
+      const yBusTop = Math.min(yH, ad[0].cy);
+      const yBusBot = ad[2].cy;
+      // Vertical shared AdaLN modulation spine.
+      gLines.appendChild(svg('path', {
+        d: `M ${horEnc.l} ${yH} L ${busX + r} ${yH} Q ${busX} ${yH} ${busX} ${yH + r} L ${busX} ${yBusBot - r} Q ${busX} ${yBusBot} ${busX - r} ${yBusBot} L ${ad[2].r + 5} ${yBusBot}`,
+        fill: 'none', stroke: NAVY, 'stroke-width': 1.5, 'stroke-opacity': '0.85',
+      }));
+      // Horizontal taps into AdaLN 0 and AdaLN 1 (with crisp arrowheads into all 3).
+      [0, 1].forEach((idx) => {
+        const yTap = ad[idx].cy;
+        const dTap = idx === 0 && Math.abs(yH - yTap) < 4
+          ? `M ${horEnc.l} ${yTap} L ${ad[idx].r + 5} ${yTap}`
+          : `M ${busX} ${yTap} L ${ad[idx].r + 5} ${yTap}`;
+        gLines.appendChild(svg('path', { d: dTap, fill: 'none', stroke: NAVY, 'stroke-width': 1.5, 'stroke-opacity': '0.85' }));
+      });
+      ad.forEach((aBox) => addArrow(gLines, aBox.r + 2, aBox.cy, 'left', NAVY));
+
+      // Three synchronized Horizon Blue modulation pulses branching into AdaLN 0, 1, 2.
+      ad.forEach((aBox, idx) => {
+        const yTap = aBox.cy;
+        const dP = Math.abs(yH - yTap) < 4
+          ? `M ${horEnc.l} ${yTap} L ${aBox.r + 4} ${yTap}`
+          : `M ${horEnc.l} ${yH} L ${busX} ${yH} L ${busX} ${yTap} L ${aBox.r + 4} ${yTap}`;
+        registerPulse(dP, BLUE, (0.28 + idx * 0.08) % 1, 0.56, 2.9);
+      });
+
+      // Masked Action -> Cross-Attention (K,V) with crisp white halo bridge over vertical AdaLN bus!
+      const yAct = actEnc.cy, yCa = ca.cy;
+      const xActMid = busX + (actEnc.l - busX) * 0.55;
+      const dAct = Math.abs(yAct - yCa) < 4
+        ? `M ${actEnc.l} ${yCa} L ${ca.r + 5} ${yCa}`
+        : `M ${actEnc.l} ${yAct} L ${xActMid + r} ${yAct} Q ${xActMid} ${yAct} ${xActMid} ${yAct + (yCa > yAct ? r : -r)} L ${xActMid} ${yCa - (yCa > yAct ? r : -r)} Q ${xActMid} ${yCa} ${xActMid - r} ${yCa} L ${ca.r + 5} ${yCa}`;
+      // White knockout halo where horizontal Action trace crosses the vertical AdaLN spine.
+      gLines.appendChild(svg('path', { d: dAct, fill: 'none', stroke: '#ffffff', 'stroke-width': 5.5 }));
+      gLines.appendChild(svg('path', { d: dAct, fill: 'none', stroke: TEAL, 'stroke-width': 1.65 }));
+      addArrow(gLines, ca.r + 2, yCa, 'left', TEAL);
+
+      // Subtle K,V port badge right beside Cross-Attention input.
+      const kvBg = svg('rect', { x: ca.r + 8, y: yCa - 15, width: 22, height: 12, rx: 4, fill: '#EBF7F5' });
+      const kvTx = svg('text', { x: ca.r + 19, y: yCa - 6.5, 'text-anchor': 'middle', fill: TEAL, 'font-family': 'JetBrains Mono, monospace', 'font-size': '8.5', 'font-weight': '600' });
+      kvTx.textContent = 'K,V';
+      gLines.appendChild(kvBg);
+      gLines.appendChild(kvTx);
+
+      registerPulse(dAct, TEAL, 0.62, 0.56, 3.0);
+    }
+  }
+
+  function updateNetPulses() {
+    if (reduced || !netPaths.length) return;
+    for (let i = 0; i < netPaths.length; i++) {
+      const np = netPaths[i];
+      const u = (clock * np.speed + np.phase) % 1;
+      const pt = np.p.getPointAtLength(u * np.len);
+      let alpha = Math.min(1, u / 0.12, (1 - u) / 0.12);
+      if (np.occlude) {
+        for (let k = 0; k < np.occlude.length; k++) {
+          if (pt.y > np.occlude[k][0] && pt.y < np.occlude[k][1]) { alpha = 0; break; }
+        }
+      }
+      np.dot.setAttribute('cx', pt.x.toFixed(1));
+      np.dot.setAttribute('cy', pt.y.toFixed(1));
+      np.dot.setAttribute('opacity', alpha.toFixed(2));
+    }
   }
 
   function loop(now) {
@@ -404,7 +578,7 @@
       if (scanT < 1) scanT = Math.min(1, scanT + dt * 1.9);
       if (burstT < 1) burstT = Math.min(1, burstT + dt * 1.6);
       drawStage();
-      updateWireDots();
+      updateNetPulses();
     }
     if (visible && !reduced && !document.hidden) raf = requestAnimationFrame(loop);
     else raf = 0;
@@ -420,10 +594,18 @@
     new IntersectionObserver(([e]) => { visible = e.isIntersecting; syncLoop(); }, { threshold: 0.05 }).observe(root);
   }
   document.addEventListener('visibilitychange', syncLoop);
+
   let roRaf = 0;
-  const qResize = () => { if (!roRaf) roRaf = requestAnimationFrame(() => { roRaf = 0; resizeCanvas(); }); };
-  if (typeof ResizeObserver === 'function' && stage) new ResizeObserver(qResize).observe(stage);
-  else addEventListener('resize', qResize, { passive: true });
+  const qResize = () => {
+    if (!roRaf) roRaf = requestAnimationFrame(() => { roRaf = 0; resizeCanvas(); buildNet(); });
+  };
+  if (typeof ResizeObserver === 'function') {
+    if (stage) new ResizeObserver(qResize).observe(stage);
+    if (netEl) new ResizeObserver(qResize).observe(netEl);
+  } else {
+    addEventListener('resize', qResize, { passive: true });
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(qResize);
 
   let cancelNum = null;
   const curNums = { psnr: 37.3862, ssim: 0.9809, hbar: 0.4, g: [0, 0, 0] };
@@ -444,6 +626,7 @@
       const changed = b.classList.contains('on') !== on;
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
+      $('i', b).innerHTML = on ? `a<sub>${j + 1}</sub>` : 'PAD';
       $('b', b).textContent = on ? '1' : '0';
       if (changed && animate && !reduced) {
         b.classList.remove('flip');
@@ -458,10 +641,17 @@
     $('#ditHbarThumb').style.left = pct;
 
     if (animate && !reduced) {
-      const core = $('#ditCore');
-      core.classList.remove('pulse');
-      void core.offsetWidth;
-      core.classList.add('pulse');
+      netNodes.adaln.forEach((strip, idx) => {
+        strip.classList.remove('flash');
+        void strip.offsetWidth;
+        strip.style.setProperty('--fi', idx);
+        strip.classList.add('flash');
+      });
+      if (netNodes.crossAttn) {
+        netNodes.crossAttn.classList.remove('flash-act');
+        void netNodes.crossAttn.offsetWidth;
+        netNodes.crossAttn.classList.add('flash-act');
+      }
     }
 
     const base = at('tab-mixed', h);
@@ -540,4 +730,5 @@
   if (p) { h = Math.max(1, Math.min(D, +p || 3)); animH = h; }
   resizeCanvas();
   render(false);
+  requestAnimationFrame(buildNet);
 })();

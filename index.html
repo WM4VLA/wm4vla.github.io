@@ -371,57 +371,70 @@
                 <p class="dit-stage-note" id="ditSkNote">2 intermediate frames bypassed · zero rollout drift</p>
               </div>
 
-              <div class="dit-chip" id="ditChip">
+              <div class="dit-net-card" id="ditChip">
                 <div class="dit-chip-head">
-                  <span>DiT Block Conditioning</span>
+                  <span>Skip-Dynamics DiT Block</span>
                   <span class="dit-chip-badge" id="ditChipTag">Active prefix 3 / 6</span>
                 </div>
-                <div class="dit-chip-grid">
-                  <div class="dit-inputs">
-                    <div class="dit-in-box">
-                      <span class="dit-in-k">Masked action prefix <span class="m">M<sub>t,h</sub></span></span>
-                      <div class="slots" id="ditSlots" role="group" aria-label="Action mask slots">
-                        <button type="button" data-slot="1" class="on"><i>a<sub>1</sub></i><b>1</b></button>
-                        <button type="button" data-slot="2" class="on"><i>a<sub>2</sub></i><b>1</b></button>
-                        <button type="button" data-slot="3" class="on"><i>a<sub>3</sub></i><b>1</b></button>
-                        <button type="button" data-slot="4"><i>a<sub>4</sub></i><b>0</b></button>
-                        <button type="button" data-slot="5"><i>a<sub>5</sub></i><b>0</b></button>
-                        <button type="button" data-slot="6"><i>a<sub>6</sub></i><b>0</b></button>
-                      </div>
+                <div class="dit-net" id="ditNet">
+                  <svg class="dit-net-svg" id="ditNetSvg" aria-hidden="true"></svg>
+
+                  <div class="net-main">
+                    <div class="net-lat" id="netLatIn">
+                      <span class="net-toks" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                      <span class="net-lat-lbl">Video Latent</span>
                     </div>
-                    <div class="dit-in-box">
-                      <div class="dit-hbar-head">
-                        <span class="dit-in-k">Horizon scalar <span class="m"><span class="bar">h</span> = (h − 1)/5</span></span>
-                        <b class="num" id="ditHbar">0.4</b>
-                      </div>
-                      <div class="hbar-gauge" aria-hidden="true">
-                        <span class="hbar-fill" id="ditHbarFill"></span>
-                        <i class="hbar-thumb" id="ditHbarThumb"></i>
-                      </div>
+
+                    <div class="net-block" id="netBlock">
+                      <span class="net-repeat">×N</span>
+                      <div class="net-adaln" data-adaln="0">Scale &amp; Shift <span>AdaLN</span></div>
+                      <div class="net-op" id="netSelfAttn">Self-Attention</div>
+                      <div class="net-adaln" data-adaln="1">Scale &amp; Shift <span>AdaLN</span></div>
+                      <div class="net-op is-xattn" id="netCrossAttn">Cross-Attention</div>
+                      <div class="net-adaln" data-adaln="2">Scale &amp; Shift <span>AdaLN</span></div>
+                      <div class="net-op" id="netFfn">FFN</div>
+                    </div>
+
+                    <div class="net-lat is-out" id="netLatOut">
+                      <span class="net-toks" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                      <span class="net-lat-lbl">Updated Latent</span>
                     </div>
                   </div>
-                  <svg class="dit-wires" viewBox="0 0 64 136" preserveAspectRatio="none" aria-hidden="true">
-                    <defs>
-                      <linearGradient id="ditWireGrad" x1="0" y1="0" x2="1" y2="0">
-                        <stop offset="0%" stop-color="#AED0EA"/>
-                        <stop offset="100%" stop-color="#0071E3"/>
-                      </linearGradient>
-                    </defs>
-                    <path class="wire-bg" d="M 0 36 C 28 36, 36 36, 62 36"/>
-                    <path class="wire-flow w1" d="M 0 36 C 28 36, 36 36, 62 36" stroke="url(#ditWireGrad)"/>
-                    <path class="wire-bg" d="M 0 104 C 28 104, 36 104, 62 104"/>
-                    <path class="wire-flow w2" d="M 0 104 C 28 104, 36 104, 62 104" stroke="url(#ditWireGrad)"/>
-                    <circle class="wire-dot d1" r="3" fill="#0071E3"/>
-                    <circle class="wire-dot d2" r="3" fill="#0071E3"/>
-                  </svg>
-                  <div class="dit-core" id="ditCore">
-                    <div class="dit-layer">
-                      <b>Cross-Attention</b>
-                      <span><span class="m">[E<sub>x</sub>(x); E<sub>A</sub>(M<sub>t,h</sub>)]</span></span>
+
+                  <div class="net-cond">
+                    <div class="net-branch is-hor">
+                      <div class="net-enc is-hor" id="netHorEnc">
+                        <b>Horizon Encoder</b>
+                        <span>AdaLN modulation</span>
+                      </div>
+                      <div class="net-in-card" id="netHorIn">
+                        <div class="dit-hbar-head">
+                          <span class="dit-in-k">Horizon <span class="m">h</span> · <span class="m"><span class="bar">h</span></span></span>
+                          <b class="num" id="ditHbar">0.4</b>
+                        </div>
+                        <div class="hbar-gauge" aria-hidden="true">
+                          <span class="hbar-fill" id="ditHbarFill"></span>
+                          <i class="hbar-thumb" id="ditHbarThumb"></i>
+                        </div>
+                      </div>
                     </div>
-                    <div class="dit-layer">
-                      <b>AdaLN Modulation</b>
-                      <span>Horizon <span class="m"><span class="bar">h</span></span> &amp; flow timestep <span class="m">τ</span></span>
+
+                    <div class="net-branch is-act">
+                      <div class="net-enc is-act" id="netActEnc">
+                        <b>Action Encoder</b>
+                        <span><span class="m">[E<sub>x</sub>(x); E<sub>A</sub>(M<sub>t,h</sub>)]</span></span>
+                      </div>
+                      <div class="net-in-card" id="netActIn">
+                        <span class="dit-in-k">Masked Action <span class="m">M<sub>t,h</sub></span></span>
+                        <div class="slots" id="ditSlots" role="group" aria-label="Action mask slots">
+                          <button type="button" data-slot="1" class="on"><i>a<sub>1</sub></i><b>1</b></button>
+                          <button type="button" data-slot="2" class="on"><i>a<sub>2</sub></i><b>1</b></button>
+                          <button type="button" data-slot="3" class="on"><i>a<sub>3</sub></i><b>1</b></button>
+                          <button type="button" data-slot="4"><i>PAD</i><b>0</b></button>
+                          <button type="button" data-slot="5"><i>PAD</i><b>0</b></button>
+                          <button type="button" data-slot="6"><i>PAD</i><b>0</b></button>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
