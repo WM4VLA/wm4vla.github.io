@@ -156,16 +156,14 @@
   sync();
 })();
 
-// Endless Horizon Frame Stream for #heroLogoSvg and #navLogoSvg:
-// True C1-Hermite constant-velocity laminar flow at native sub-pixel display refresh (120Hz/60Hz),
-// energy-conserving sin^2/cos^2 quadrature opacity, and 0.0000-pixel loop seam continuity.
+// 5-Slot Visual Shepard Infinite Horizon Stream for #heroLogoSvg:
+// Exact partition-of-unity raised-cosine window (sum of weights === 3.50000000 everywhere),
+// zero dead plateau, unbroken crystal stream, and 100% self-similar 5-slot handoff at 120Hz/60Hz.
 (function () {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const hero = document.getElementById('top');
-  const nav = document.getElementById('topnav');
   const heroSvg = document.getElementById('heroLogoSvg');
-  const navSvg = document.getElementById('navLogoSvg');
-  if (!heroSvg && !navSvg) return;
+  if (!heroSvg) return;
 
   const S = 40.57 / 56.2;
   const to420 = (pts) => pts.map(([x, y]) => [(x - 511.5) * S + 210, (y - 511.5) * S + 210]);
@@ -176,29 +174,47 @@
   const M1 = mean(V1), M2 = mean(V2), M3 = mean(V3);
   const STEP = [M3[0] - M2[0], M3[1] - M2[1]];
   const makeExt = (ve, me, sgn) => {
-    const cx = me[0] + sgn * 0.90 * STEP[0], cy = me[1] + sgn * 0.90 * STEP[1];
-    return ve.map(([x, y]) => [cx + (x - me[0]) * 0.88, cy + (y - me[1]) * 0.88]);
+    const cx = me[0] + sgn * 0.92 * STEP[0], cy = me[1] + sgn * 0.92 * STEP[1];
+    return ve.map(([x, y]) => [cx + (x - me[0]) * 0.72, cy + (y - me[1]) * 0.72]);
   };
-  const V0 = makeExt(V1, M1, -1), V4 = makeExt(V3, M3, 1);
 
-  const KV = [V0, V1, V2, V3, V4];
-  const KR = [40.57 * 0.88, 40.57, 44.76, 40.57, 40.57 * 0.88];
-  const KC = [[96, 166, 222], [188, 218, 240], [108, 168, 210], [38, 104, 168], [24, 82, 146]];
+  const UK = [0.0, 1.5, 2.5, 3.5, 5.0];
+  const KV = [makeExt(V1, M1, -1), V1, V2, V3, makeExt(V3, M3, 1)];
+  const KR = [40.57 * 0.72, 40.57, 44.76, 40.57, 40.57 * 0.72];
+  const KC = [[64, 138, 204], [188, 218, 240], [108, 168, 210], [38, 104, 168], [18, 68, 130]];
+  const UOV = [0.5, 2.0, 3.0, 4.5];
+  const KOV = [[76, 140, 194], [66, 127, 175], [27, 84, 143], [15, 56, 108]];
 
-  // Precompute C1 Catmull-Rom / cubic Hermite polynomial coefficients on u in [0, 4]
-  function buildSpline1D(arr) {
-    const tang = (k) => (k === 0 ? arr[1] - arr[0] : k === 4 ? arr[4] - arr[3] : 0.5 * (arr[k + 1] - arr[k - 1]));
-    return [0, 1, 2, 3].map((i) => {
-      const p0 = arr[i], p1 = arr[i + 1], m0 = tang(i), m1 = tang(i + 1);
-      return [2 * p0 + m0 - 2 * p1 + m1, -3 * p0 - 2 * m0 + 3 * p1 - m1, m0, p0];
-    });
+  function buildNUS(uk, vals) {
+    const n = uk.length - 1;
+    const slope = (k) => {
+      if (k === 0) return (vals[1] - vals[0]) / (uk[1] - uk[0]);
+      if (k === n) return (vals[n] - vals[n - 1]) / (uk[n] - uk[n - 1]);
+      const h0 = uk[k] - uk[k - 1], h1 = uk[k + 1] - uk[k];
+      const s0 = (vals[k] - vals[k - 1]) / h0, s1 = (vals[k + 1] - vals[k]) / h1;
+      return (h1 * s0 + h0 * s1) / (h0 + h1);
+    };
+    const segs = [];
+    for (let i = 0; i < n; i++) {
+      const h = uk[i + 1] - uk[i], p0 = vals[i], p1 = vals[i + 1];
+      const m0 = slope(i) * h, m1 = slope(i + 1) * h;
+      segs.push({ u0: uk[i], invH: 1 / h, c: [2 * p0 + m0 - 2 * p1 + m1, -3 * p0 - 2 * m0 + 3 * p1 - m1, m0, p0] });
+    }
+    return segs;
   }
-  const evalSp = (sp, i, t) => { const c = sp[i]; return ((c[0] * t + c[1]) * t + c[2]) * t + c[3]; };
+  function evalNUS(segs, u) {
+    const n = segs.length;
+    let i = n - 1;
+    for (let s = 0; s < n - 1; s++) { if (u < segs[s + 1].u0) { i = s; break; } }
+    const seg = segs[i], t = Math.max(0, Math.min(1, (u - seg.u0) * seg.invH)), c = seg.c;
+    return ((c[0] * t + c[1]) * t + c[2]) * t + c[3];
+  }
 
-  const SX = [0, 1, 2, 3].map((vi) => buildSpline1D(KV.map((v) => v[vi][0])));
-  const SY = [0, 1, 2, 3].map((vi) => buildSpline1D(KV.map((v) => v[vi][1])));
-  const SR = buildSpline1D(KR);
-  const SC = [0, 1, 2].map((ci) => buildSpline1D(KC.map((c) => c[ci])));
+  const SX = [0, 1, 2, 3].map((vi) => buildNUS(UK, KV.map((v) => v[vi][0])));
+  const SY = [0, 1, 2, 3].map((vi) => buildNUS(UK, KV.map((v) => v[vi][1])));
+  const SR = buildNUS(UK, KR);
+  const SC = [0, 1, 2].map((ci) => buildNUS(UK, KC.map((c) => c[ci])));
+  const SOV = [0, 1, 2].map((ci) => buildNUS(UOV, KOV.map((c) => c[ci])));
 
   function quadD(v, r) {
     let out = '';
@@ -215,63 +231,67 @@
     return out + ' Z';
   }
   const rgbHex = (r, g, b) => '#' + [r, g, b].map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0')).join('');
-  const lerpHex = (a, b, f) => rgbHex((1 - f) * a[0] + f * b[0], (1 - f) * a[1] + f * b[1], (1 - f) * a[2] + f * b[2]);
+  function shepardW(u) {
+    if (u <= 0 || u >= 5) return 0;
+    if (u < 1.5) { const s = Math.sin(0.5 * Math.PI * (u / 1.5)); return s * s; }
+    if (u > 3.5) { const s = Math.sin(0.5 * Math.PI * ((5 - u) / 1.5)); return s * s; }
+    return 1;
+  }
 
   const tmpV = [[0, 0], [0, 0], [0, 0], [0, 0]];
-  function slotC1(u) {
-    const uc = Math.max(0, Math.min(4, u));
-    const i = uc >= 3 ? 3 : (uc | 0), t = uc - i;
-    for (let vi = 0; vi < 4; vi++) {
-      tmpV[vi][0] = evalSp(SX[vi], i, t);
-      tmpV[vi][1] = evalSp(SY[vi], i, t);
+  const slotsData = [{}, {}, {}, {}, {}];
+  function evalShepard(q) {
+    for (let k = 0; k < 5; k++) {
+      const u = k + 1 - q;
+      for (let vi = 0; vi < 4; vi++) {
+        tmpV[vi][0] = evalNUS(SX[vi], u);
+        tmpV[vi][1] = evalNUS(SY[vi], u);
+      }
+      const s = slotsData[k];
+      s.d = quadD(tmpV, evalNUS(SR, u));
+      s.c = rgbHex(evalNUS(SC[0], u), evalNUS(SC[1], u), evalNUS(SC[2], u));
+      s.a = shepardW(u).toFixed(4);
+      s.ov = k >= 1 ? rgbHex(evalNUS(SOV[0], u - 0.5), evalNUS(SOV[1], u - 0.5), evalNUS(SOV[2], u - 0.5)) : '';
     }
-    return {
-      d: quadD(tmpV, evalSp(SR, i, t)),
-      c: rgbHex(evalSp(SC[0], i, t), evalSp(SC[1], i, t), evalSp(SC[2], i, t)),
-    };
+    return slotsData;
   }
 
-  function evalStream(p) {
-    const s0 = slotC1(1 - p), s1 = slotC1(2 - p), s2 = slotC1(3 - p), s3 = slotC1(4 - p);
-    const ca = Math.cos(p * Math.PI * 0.5), sa = Math.sin(p * Math.PI * 0.5);
-    const a0 = ca * ca, a3 = sa * sa;
+  const bind = [0, 1, 2, 3, 4].map((k) => {
+    const g = heroSvg.querySelector(`[data-slot="${k}"]`);
     return {
-      d0: s0.d, d1: s1.d, d2: s2.d, d3: s3.d,
-      c0: s0.c, c1: s1.c, c2: s2.c, c3: s3.c,
-      a0: a0.toFixed(4), a3: a3.toFixed(4),
-      r0: (0.24 * a0).toFixed(4), r3: (0.24 * a3).toFixed(4),
-      ov01: lerpHex([66, 127, 175], [108, 165, 208], a3),
-      ov12: lerpHex([27, 84, 143], [66, 127, 175], a3),
-      ov23: lerpHex([18, 62, 114], [27, 84, 143], a3),
+      clip: heroSvg.querySelector(`[data-clip="${k}"]`),
+      g,
+      base: g.querySelector('[data-part="base"]'),
+      rim: g.querySelector('[data-part="rim"]'),
+      gov: g.querySelector('[data-part="gov"]'),
+      ov: g.querySelector('[data-part="ov"]'),
+      gc2: g.querySelector('[data-part="gc2"]'),
+      gc1: g.querySelector('[data-part="gc1"]'),
+      core: g.querySelector('[data-part="core"]'),
     };
+  });
+
+  function applyShepard(sd) {
+    for (let k = 0; k < 5; k++) {
+      const b = bind[k], s = sd[k];
+      b.clip.setAttribute('d', s.d);
+      b.g.setAttribute('opacity', s.a);
+      b.base.setAttribute('d', s.d);
+      b.base.setAttribute('fill', s.c);
+      b.rim.setAttribute('d', s.d);
+      if (k >= 1) {
+        b.gov.setAttribute('opacity', sd[k - 1].a);
+        b.ov.setAttribute('d', s.d);
+        b.ov.setAttribute('fill', s.ov);
+      }
+      if (k >= 2) {
+        b.gc2.setAttribute('opacity', sd[k - 2].a);
+        b.gc1.setAttribute('opacity', sd[k - 1].a);
+        b.core.setAttribute('d', s.d);
+      }
+    }
   }
 
-  function bindSvg(svg) {
-    if (!svg) return null;
-    const q = (r) => svg.querySelector(`[data-role="${r}"]`);
-    return {
-      c0: q('c0'), c1: q('c1'), c2: q('c2'),
-      b0: q('b0'), b1: q('b1'), b2: q('b2'), b3: q('b3'),
-      g01: q('g01'), ov01: q('ov01'), ov12: q('ov12'), ov23: q('ov23'),
-      gc0: q('gc0'), core0: q('core0'), core1: q('core1'), g3: q('g3'),
-      r0: q('r0'), r1: q('r1'), r2: q('r2'), r3: q('r3'),
-    };
-  }
-  function applyFrame(b, f) {
-    b.c0.setAttribute('d', f.d0); b.b0.setAttribute('d', f.d0); b.r0.setAttribute('d', f.d0);
-    b.c1.setAttribute('d', f.d1); b.b1.setAttribute('d', f.d1); b.ov01.setAttribute('d', f.d1); b.r1.setAttribute('d', f.d1);
-    b.c2.setAttribute('d', f.d2); b.b2.setAttribute('d', f.d2); b.ov12.setAttribute('d', f.d2); b.core0.setAttribute('d', f.d2); b.r2.setAttribute('d', f.d2);
-    b.b3.setAttribute('d', f.d3); b.ov23.setAttribute('d', f.d3); b.core1.setAttribute('d', f.d3); b.r3.setAttribute('d', f.d3);
-    b.b0.setAttribute('fill', f.c0); b.b0.setAttribute('fill-opacity', f.a0);
-    b.b1.setAttribute('fill', f.c1); b.b2.setAttribute('fill', f.c2); b.b3.setAttribute('fill', f.c3);
-    b.g01.setAttribute('opacity', f.a0); b.ov01.setAttribute('fill', f.ov01);
-    b.ov12.setAttribute('fill', f.ov12); b.ov23.setAttribute('fill', f.ov23);
-    b.gc0.setAttribute('opacity', f.a0);
-    b.g3.setAttribute('opacity', f.a3);
-    b.r0.setAttribute('stroke-opacity', f.r0); b.r3.setAttribute('stroke-opacity', f.r3);
-  }
-
-  const heroBind = bindSvg(heroSvg), navBind = bindSvg(navSvg);
   let heroVis = true, clock = 0, last = 0;
   if (hero && typeof IntersectionObserver === 'function') {
     new IntersectionObserver(([e]) => { heroVis = e.isIntersecting; }).observe(hero);
@@ -280,16 +300,10 @@
   function loop(now) {
     const dt = last ? Math.min(now - last, 64) / 1000 : 0;
     last = now;
-    if (!document.hidden) {
-      const heroOn = heroBind && heroVis && (!hero || hero.dataset.motion !== 'paused');
-      const navOn = navBind && nav && (nav.classList.contains('scrolled') || nav.classList.contains('open'));
-      if (heroOn || navOn) {
-        clock += dt;
-        // Pure constant-velocity laminar horizon flow (0.46 Hz = ~2.17s per frame arrival, zero stop-and-go lurch)
-        const f = evalStream((clock * 0.46) % 1);
-        if (heroOn) applyFrame(heroBind, f);
-        if (navOn) applyFrame(navBind, f);
-      }
+    if (!document.hidden && heroVis && (!hero || hero.dataset.motion !== 'paused')) {
+      clock += dt;
+      // Start at phase 0.5 (exact canonical 3-card focal pose) and flow with constant Shepard angular velocity
+      applyShepard(evalShepard((0.5 + clock * 0.48) % 1));
     }
     requestAnimationFrame(loop);
   }
