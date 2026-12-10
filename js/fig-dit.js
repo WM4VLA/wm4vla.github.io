@@ -20,14 +20,14 @@
     wide: {
       W: 680, x0: 52, pitch: 96, fw: 84, fh: 60, arcY: 62, arcBase: 18, arcK: 5, axisGap: 18, tickDy: 24, mathDy: 43, stripH: 198, gap: 22,
       colX: 40, colW: 276, rail: 58, opX: 80, opW: 216, spine: 344, cX: 396, cW: 240,
-      tok: 14, tokGap: 6, encH: 38, aEncH: 48, chipY: 112, chipH: 32, chipTwo: false, slotH: 30, slotGap: 6, capW: 34, capH: 17, ah: 6.5,
+      tok: 14, tokGap: 6, encH: 38, chipY: 112, chipH: 32, chipTwo: false, slotH: 30, slotGap: 6, capW: 34, capH: 17, ah: 6.5,
       fs: { tick: 10.5, math: 13.5, arc: 12.5, op: 13, ss: 11, enc: 13, f: 12.5, lat: 12, slot: 13, pad: 8, bit: 9.5, chip: 12, cap: 11.5, capA: 11.5, rep: 10.5 },
       blockTag: 'DiT Block ×N',
     },
     narrow: {
       W: 340, x0: 29, pitch: 47, fw: 42, fh: 30, arcY: 50, arcBase: 14, arcK: 3.4, axisGap: 14, tickDy: 19, mathDy: 35, stripH: 142, gap: 18,
       colX: 6, colW: 160, rail: 17, opX: 30, opW: 126, spine: 181, cX: 198, cW: 136,
-      tok: 11, tokGap: 4, encH: 34, aEncH: 44, chipY: 108, chipH: 40, chipTwo: true, slotH: 26, slotGap: 2, capW: 21, capH: 13, ah: 5.5,
+      tok: 11, tokGap: 4, encH: 34, chipY: 108, chipH: 40, chipTwo: true, slotH: 26, slotGap: 2, capW: 21, capH: 13, ah: 5.5,
       fs: { tick: 8.5, math: 11, arc: 10.5, op: 11, ss: 9.5, enc: 11, f: 10, lat: 10.5, slot: 10.5, pad: 6.5, bit: 8, chip: 10, cap: 9.5, capA: 9, rep: 9 },
       blockTag: '×N',
     },
@@ -190,7 +190,7 @@
     arrow(gLines, eCx, encBot + 1, 'up', 'is-steel', L.ah);
 
     // Action tokens: a single straight horizontal line into Cross-Attention. It bridges the spine.
-    const slotTop = 262, aEncBot = yCa + L.aEncH / 2;
+    const slotTop = 262, aEncBot = yCa + L.encH / 2;
     add(gLines, 'line', { x1: L.spine - 5, y1: yCa, x2: L.spine + 5, y2: yCa, class: 'dit-bridge' });
     add(gLines, 'line', { x1: L.cX, y1: yCa, x2: opR + L.ah, y2: yCa, class: 'dit-aline' });
     arrow(gLines, opR + 1, yCa, 'left', 'is-stone', L.ah);
@@ -246,9 +246,8 @@
 
     // Action branch.
     const gAe = add(gBox, 'g', { class: 'dit-enc is-act' });
-    add(gAe, 'rect', { x: L.cX, y: yCa - L.aEncH / 2, width: L.cW, height: L.aEncH, rx: 10 });
-    text(gAe, eCx, yCa - 3.5, 'Action Encoder', 'dit-enc-t', F.enc);
-    math(gAe, eCx, yCa + F.f + 2.5, '[E_x(x); E_A(M_{t,h})]', F.f, 'middle', 'is-stone');
+    add(gAe, 'rect', { x: L.cX, y: yCa - L.encH / 2, width: L.cW, height: L.encH, rx: 10 });
+    text(gAe, eCx, yCa + F.enc * 0.35, 'Action Encoder', 'dit-enc-t', F.enc);
     const sw = (L.cW - 5 * L.slotGap) / 6, slots = [];
     for (let j = 0; j < D; j++) {
       const x = L.cX + j * (sw + L.slotGap);
