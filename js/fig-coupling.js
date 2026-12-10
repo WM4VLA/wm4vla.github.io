@@ -14,15 +14,15 @@
     ssimText: r.text[2],
   }));
   if (data.length !== 7) return;
-  const NAMES = ['Base world model', '+ No CFG', '+ DMD2', '+ LightVAE', '+ Full-graph compilation', '+ Source-only encoding', '+ Selective decoding'];
+  const NAMES = ['Base world model', '+ Guidance-free inference', '+ DMD2 distillation', '+ LightVAE', '+ Full-graph compilation', '+ Source-only encoding', '+ Selective decoding'];
   const NOTES = [
-    'The multi-step rectified-flow teacher built on Cosmos-Predict2.5-2B, sampled with classifier-free guidance.',
-    'Without guidance, each step runs only the conditioned branch.',
-    'DMD2 distills the teacher into a student that samples in one step.',
-    'LightVAE replaces the Wan2.1 tokenizer and keeps the same latent space.',
-    'The fixed-shape student DiT compiles into one static graph.',
-    'Only the source frame is encoded. The remaining latent slots are zero-padded.',
-    'Only the one forecast frame the VLA consumes is decoded.',
+    'Post-trained rectified-flow teacher initialized from Cosmos-Predict2.5-2B with classifier-free guidance.',
+    'Evaluates only the conditional branch, removing one DiT forward pass from every denoising step.',
+    'DMD2 distills the multi-step rectified-flow teacher into a one-step student.',
+    'Distills the Wan2.1 tokenizer into a LightVAE on robot observations inside the same DiT latent space.',
+    'Compiles the complete student DiT as one static graph for fixed input and conditioning shapes.',
+    'Encodes only the source image and zero-pads the remaining latent slots of the fixed DiT layout.',
+    'Decodes only the first predicted frame consumed by the VLA rather than the full pseudo-video.',
   ];
   const VLA = 63.7, HMAX = 6;
   const LOG0 = 1, DEC = 3;

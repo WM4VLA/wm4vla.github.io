@@ -736,7 +736,7 @@
     (function () {
       const A = horizon('tab-mixed', 0, 2), B = horizon('tab-mixed', 1, 3);
       if (!A || !B) return;
-      lineChart(card('One Shared Model vs Dedicated Models', 'One multi-horizon model against six horizon-specific models.'), {
+      lineChart(card('Multi-Horizon vs Horizon-Specific', 'One shared multi-horizon model against six horizon-specific models.'), {
         title: 'Multi-horizon model against horizon-specific models',
         series: [
           Object.assign({ id: 'Multi', label: 'Multi-horizon', c: C.blue, lead: true, sw: 2.75 }, A),
@@ -751,7 +751,7 @@
     (function () {
       const A = horizon('tab-action', 0, 2), NA = horizon('tab-action', 1, 3), NH = horizon('tab-horizon', 1, 3);
       if (!A || !NA || !NH) return;
-      lineChart(card('Conditioning Ablations', 'The full model against variants without the horizon embedding or the action prefix.'), {
+      lineChart(card('Horizon and Action Conditioning', 'Full horizon-conditioned model against variants without horizon or action conditioning.'), {
         title: 'Conditioning ablations',
         series: [
           Object.assign({ id: 'Full', label: 'Full model', c: C.blue, lead: true, sw: 2.75 }, A),

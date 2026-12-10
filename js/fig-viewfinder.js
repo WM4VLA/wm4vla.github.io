@@ -11,30 +11,30 @@
     sync: {
       file: 'sync', n: 5, rec: '0|Sync', L: (k) => k, R: (k) => k + 1, look: () => 'live',
       tag: () => `${M('o', 't')} · captured · stalled`,
-      strip: 'Execution waits for inference', arc: '',
+      strip: 'Robot stalls during inference', arc: '',
       out: ['Stalled · scene keeps moving', 'Stalled · scene keeps moving', 'Stalled · scene keeps moving', 'Stalled · ball passes'], tone: 'bad',
-      verdict: 'The frame is fresh, but the arm waits on inference while the ball moves on.',
+      verdict: 'Sync uses a fresh observation, yet pauses during inference while the ball keeps moving.',
     },
     async: {
       file: 'async', n: 4, rec: '0|NaiveAsync', L: (k) => Math.max(1, k - 1), R: (k) => k, look: (k) => (k > 1 ? 'stale' : 'live'),
       tag: (k) => (k > 1 ? `${M('o', 't−d')} · stale frame` : `${M('o', '0')} · first frame`),
-      strip: 'Motion continues on a stale frame', arc: 'planned from a stale frame',
+      strip: 'Continuous motion on a stale observation', arc: 'planned from a stale observation',
       out: ['First chunk · no gap yet', 'Scene has moved on', 'Scene has moved on', 'Stale target · grasps behind'], tone: 'bad',
-      verdict: 'The arm never stalls, yet the frame and the first actions are already stale.',
+      verdict: 'Naive Async removes stalls, yet both the observation and initial actions are already stale when execution resumes.',
     },
     rtc: {
       file: 'rtc', n: 4, rec: '0|RTC', L: (k) => Math.max(1, k - 1), R: (k) => k, look: (k) => (k > 1 ? 'stale' : 'live'),
       tag: (k) => (k > 1 ? `${M('o', 't−d')} · stale frame` : `${M('o', '0')} · first frame`),
-      strip: 'Smooth chunk boundary, stale frame', arc: 'action prefix known, frame stale',
+      strip: 'Aligned action boundary, stale observation', arc: 'committed prefix known, observation stale',
       out: ['First chunk · no gap yet', 'Smooth boundary · stale view', 'Smooth boundary · stale view', 'Stale target · grasps behind'], tone: 'bad',
-      verdict: 'Chunk boundaries stay smooth, yet the policy still plans from a stale frame.',
+      verdict: 'RTC aligns the action boundary to committed actions, yet still lacks a fresh visual observation at execution time.',
     },
     wm: {
       file: 'wm', n: 5, rec: '0|WM4VLA', L: (k) => k, R: (k) => k, look: () => 'forecast',
       tag: () => `${M('ô', 't')} · 31.3 ms forecast`,
-      strip: 'The forecast spans observation to execution', arc: 'forecast ô at horizon h',
+      strip: 'World-model forecasting precedes VLA inference', arc: 'forecast ô at horizon h',
       out: ['Aligned at chunk start', 'Aligned approach', 'Aligned grasp', 'Aligned catch · lifts cleanly'], tone: 'good',
-      verdict: 'The forecast view and the propagated state match the scene as the chunk begins.',
+      verdict: 'WM4VLA forecasts both camera views at the next chunk boundary and pairs them with the propagated robot state.',
     },
   };
 
