@@ -1,4 +1,4 @@
-// Chapter 2, Part A. Speed–Horizon Coupling Lab: seven cumulative acceleration stages read from Table 4
+// Chapter 2, Part A. Acceleration: seven cumulative acceleration stages read from Table 4
 // drive one causal chain, animated continuously in 60fps log-space from latency to coupled horizon
 // to visual fidelity, with a sliding stage pill, pale-blue delta trail, and threshold crossing pulse.
 (function () {
@@ -16,13 +16,13 @@
   if (data.length !== 7) return;
   const NAMES = ['Base world model', '+ No CFG', '+ DMD2', '+ LightVAE', '+ Full-graph compilation', '+ Source-only encoding', '+ Selective decoding'];
   const NOTES = [
-    'Multi-step rectified-flow teacher from Cosmos-Predict2.5-2B with CFG.',
-    'Drops the unconditional pass, evaluating only the conditioned branch.',
-    'DMD2 distills the teacher into a single-step student.',
-    'LightVAE replaces the Wan2.1 tokenizer inside the same latent space.',
-    'Compiles the fixed-shape student DiT into one static graph.',
-    'Encodes only the source frame and zero-pads remaining latent slots.',
-    'Decodes only the single forecast frame consumed by the VLA.',
+    'The multi-step rectified-flow teacher built on Cosmos-Predict2.5-2B, sampled with classifier-free guidance.',
+    'Without guidance, each step runs only the conditioned branch.',
+    'DMD2 distills the teacher into a student that samples in one step.',
+    'LightVAE replaces the Wan2.1 tokenizer and keeps the same latent space.',
+    'The fixed-shape student DiT compiles into one static graph.',
+    'Only the source frame is encoded. The remaining latent slots are zero-padded.',
+    'Only the one forecast frame the VLA consumes is decoded.',
   ];
   const VLA = 63.7, HMAX = 6;
   const LOG0 = 1, DEC = 3;
@@ -180,8 +180,8 @@
       b.setAttribute('aria-pressed', String(i + 1 === d));
     });
     $('#labPairsNote').textContent = fit === 4 ? 'All delays fit within h ≤ 6.'
-      : fit ? `${fit}/4 delays fit within h ≤ 6.`
-      : 'All delays exceed h ≤ 6.';
+      : fit ? `${fit} of 4 delays fit within h ≤ 6.`
+      : 'No delay fits within h ≤ 6.';
 
     const h = hOf(d), over = h > HMAX, span = coef * d;
     const rib = $('#labRibbon');

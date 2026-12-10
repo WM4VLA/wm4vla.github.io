@@ -1,4 +1,4 @@
-// Chapter 3. Swap Either Half.
+// Chapter 3. Modularity.
 // Two model tiles sit on one straight optical axis. Between them stands the only interface, an RGB
 // image plane that straddles the decoupling seam. Axis 1 swaps the world model under a fixed VLA
 // and Axis 2 swaps the VLA under a fixed world model. Clicking a tile selects the axis that swaps it.
