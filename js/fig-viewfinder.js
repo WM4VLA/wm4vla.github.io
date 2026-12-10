@@ -13,28 +13,28 @@
       tag: () => `${M('o', 't')} · captured · stalled`,
       strip: 'Execution waits for inference', arc: '',
       out: ['Stalled · scene keeps moving', 'Stalled · scene keeps moving', 'Stalled · scene keeps moving', 'Stalled · ball passes'], tone: 'bad',
-      verdict: 'Sync uses a fresh image but pauses while the ball keeps moving. The frame it planned from no longer matches the scene when motion restarts.',
+      verdict: 'Fresh image, but execution stalls while the ball moves on.',
     },
     async: {
       file: 'async', n: 4, rec: '0|NaiveAsync', L: (k) => Math.max(1, k - 1), R: (k) => k, look: (k) => (k > 1 ? 'stale' : 'live'),
       tag: (k) => (k > 1 ? `${M('o', 't−d')} · stale frame` : `${M('o', '0')} · first frame`),
       strip: 'Motion continues on a stale frame', arc: 'planned from the stale frame',
       out: ['First chunk · no gap yet', 'Scene has moved on', 'Scene has moved on', 'Stale target · grasps behind'], tone: 'bad',
-      verdict: 'Naive Async removes the pauses, yet both its observation and the first actions in the returned chunk are already stale when execution resumes.',
+      verdict: 'No stalls, yet both the frame and initial actions are stale.',
     },
     rtc: {
       file: 'rtc', n: 4, rec: '0|RTC', L: (k) => Math.max(1, k - 1), R: (k) => k, look: (k) => (k > 1 ? 'stale' : 'live'),
       tag: (k) => (k > 1 ? `${M('o', 't−d')} · stale frame` : `${M('o', '0')} · first frame`),
       strip: 'Smooth action boundary, stale frame', arc: 'action prefix known, frame stale',
       out: ['First chunk · no gap yet', 'Smooth boundary · stale view', 'Smooth boundary · stale view', 'Stale target · grasps behind'], tone: 'bad',
-      verdict: 'RTC matches the returned chunk to the actions already in progress. It still lacks a fresh visual estimate at that boundary.',
+      verdict: 'Action boundaries stay smooth, yet the visual input remains stale.',
     },
     wm: {
       file: 'wm', n: 5, rec: '0|WM4VLA', L: (k) => k, R: (k) => k, look: () => 'forecast',
       tag: () => `${M('ô', 't')} · 31.3 ms forecast`,
       strip: 'Forecast bridges observation to execution', arc: 'forecast ô at horizon h',
       out: ['Aligned at chunk start', 'Aligned approach', 'Aligned grasp', 'Aligned catch · lifts cleanly'], tone: 'good',
-      verdict: 'WM4VLA predicts both camera views at the next chunk start and combines them with the propagated robot state, so the plan and the scene meet at the same step.',
+      verdict: 'Forecasted views and propagated state meet the scene at chunk start.',
     },
   };
 

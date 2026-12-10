@@ -395,7 +395,7 @@ main > .sec > .wrap { position: relative; z-index: 1; }
 .stage-list.has-indicator button[aria-pressed="true"] { background: transparent; box-shadow: none; }
 .stage-list button[aria-pressed="true"] span { color: var(--navy); font-weight: 600; }
 .stage-list button[aria-pressed="true"] b, .stage-list button[aria-pressed="true"]::before { color: var(--blue); }
-.lab-stage-note { margin-top: auto; padding-top: 18px; font-size: 13px; line-height: 1.55; color: var(--ink-3); min-height: 5.5em; }
+.lab-stage-note { margin-top: auto; padding-top: 18px; font-size: 13px; line-height: 1.55; color: var(--ink-3); min-height: 3.6em; }
 .lab-dash { display: grid; }
 .lab-panel { padding: clamp(20px, 2.6vw, 34px); }
 .lab-panel + .lab-panel { border-top: 1px solid var(--line); }

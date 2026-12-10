@@ -402,7 +402,7 @@
     $('#ditHNow').textContent = h;
     $('#ditLgH').textContent = h;
     $('#ditLgHs').textContent = h === 1 ? 'step' : 'steps';
-    $('#ditLgSkip').innerHTML = h === 1 ? 'No intermediate frame in between' : `<b class="num">${h - 1}</b> intermediate ${h === 2 ? 'frame' : 'frames'} never generated`;
+    $('#ditLgSkip').innerHTML = h === 1 ? 'No intermediate frame skipped' : `<b class="num">${h - 1}</b> intermediate ${h === 2 ? 'frame' : 'frames'} skipped`;
     $('#ditLgAct').innerHTML = h === 1 ? 'a<sub>1</sub>' : h === 2 ? 'a<sub>1</sub>, a<sub>2</sub>' : `a<sub>1</sub> … a<sub>${h}</sub>`;
     profs.forEach((p) => {
       const r = p.data[h - 1];

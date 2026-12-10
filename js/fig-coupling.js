@@ -16,13 +16,13 @@
   if (data.length !== 7) return;
   const NAMES = ['Base world model', '+ No CFG', '+ DMD2', '+ LightVAE', '+ Full-graph compilation', '+ Source-only encoding', '+ Selective decoding'];
   const NOTES = [
-    'The multi-step rectified-flow teacher, initialized from Cosmos-Predict2.5-2B and evaluated with classifier-free guidance.',
-    'Every call already supplies image, text, action, and horizon conditions, so only the conditional branch is evaluated.',
-    'DMD2 distills the teacher into a student. Rows from here onward use one denoising step.',
-    'The Wan2.1 tokenizer is distilled into a LightVAE on robot observations while preserving the latent space the DiT expects.',
-    'Batch size, resolution, latent grid, and conditioning shapes are fixed, so the complete student DiT compiles as one static graph.',
-    'Only the source image is encoded. The remaining latent slots of the fixed DiT layout are zero-padded.',
-    'The VLA consumes only the first forecast, so only that image is decoded instead of the full pseudo-video.',
+    'Multi-step rectified-flow teacher from Cosmos-Predict2.5-2B with CFG.',
+    'Drops the unconditional pass, evaluating only the conditioned branch.',
+    'DMD2 distills the teacher into a single-step student.',
+    'LightVAE replaces the Wan2.1 tokenizer inside the same latent space.',
+    'Compiles the fixed-shape student DiT into one static graph.',
+    'Encodes only the source frame and zero-pads remaining latent slots.',
+    'Decodes only the single forecast frame consumed by the VLA.',
   ];
   const VLA = 63.7, HMAX = 6;
   const LOG0 = 1, DEC = 3;
@@ -179,9 +179,9 @@
       b.classList.toggle('over', over);
       b.setAttribute('aria-pressed', String(i + 1 === d));
     });
-    $('#labPairsNote').textContent = fit === 4 ? 'All four delays land inside the six trained horizons h = 1 to 6.'
-      : fit ? `Only ${fit} of 4 delays fit inside the six trained horizons. Struck pairs ask for a longer forecast.`
-      : 'Every delay asks for a forecast beyond the six trained horizons.';
+    $('#labPairsNote').textContent = fit === 4 ? 'All delays fit within h ≤ 6.'
+      : fit ? `${fit}/4 delays fit within h ≤ 6.`
+      : 'All delays exceed h ≤ 6.';
 
     const h = hOf(d), over = h > HMAX, span = coef * d;
     const rib = $('#labRibbon');

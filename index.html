@@ -175,19 +175,19 @@
       <div class="wrap narrow">
         <p class="eyebrow rv">Core Insight</p>
         <h2 class="thesis-h rv" id="thesis-title">Existing async policies update what the robot knows. <span>WM4VLA updates what it <em>sees</em>.</span></h2>
-        <p class="thesis-p rv">Asynchronous inference removes the stalls between action chunks, but each new chunk is planned from the frame available when inference begins, and both the robot and the scene may have moved by the time it takes control. WM4VLA closes this observation–execution misalignment by forecasting the execution-time observation, so the VLA plans from what the robot is about to see.</p>
+        <p class="thesis-p rv">Async inference removes stalls, yet every chunk is still planned from a stale frame. WM4VLA forecasts the execution-time view so control meets the scene ahead.</p>
         <dl class="anchors rv">
           <div>
             <dt class="num">31.3<small>ms</small></dt>
-            <dd>Image-to-image world model on one RTX&nbsp;4090, <b>133.5×</b> faster</dd>
+            <dd>Forecast latency on one RTX&nbsp;4090 · <b>133.5×</b> faster</dd>
           </div>
           <div>
             <dt class="num">63.17<small>%</small></dt>
-            <dd>Meta-World macro success over delays 1 to 4, against <b>55.74%</b> for REMAC</dd>
+            <dd>Meta-World macro success · vs <b>55.74%</b> REMAC</dd>
           </div>
           <div>
             <dt class="num">62<small>%</small></dt>
-            <dd>Real-world Franka conveyor picking in <b>18.04&nbsp;s</b>, against <b>52%</b> for RTC</dd>
+            <dd>Franka conveyor picking in <b>18.04&nbsp;s</b> · vs <b>52%</b> RTC</dd>
           </div>
         </dl>
       </div>
@@ -199,7 +199,7 @@
         <header class="head rv">
           <p class="eyebrow"><b>Chapter 1</b>The Vision Gap</p>
           <h2 class="h2" id="vg-title">See through the eyes of the policy.</h2>
-          <p class="lede">Four real conveyor-picking rollouts on a Franka Research&nbsp;3, replayed as the two views that matter. The left monitor shows the frame the VLA plans from. The right monitor shows the scene when those actions take control.</p>
+          <p class="lede">Real Franka Research&nbsp;3 rollouts comparing planning input against execution-time reality.</p>
         </header>
 
         <div class="card vf-card rv" id="vf" data-mode="wm">
@@ -264,7 +264,7 @@
                 <li><button type="button" data-step="4"><span>Step </span><b>4</b></button></li>
               </ol>
             </div>
-            <p class="vf-verdict" id="vfVerdict" aria-live="polite">WM4VLA predicts both camera views at the next chunk start and combines them with the propagated robot state.</p>
+            <p class="vf-verdict" id="vfVerdict" aria-live="polite">Forecasted views and propagated state meet the scene at chunk start.</p>
           </div>
         </div>
 
@@ -274,7 +274,7 @@
               <p class="part-k">Controlled observation isolation</p>
               <h3 class="h3" style="margin-top:10px">Change only what the VLA sees.</h3>
             </div>
-            <p>The frozen policy, the schedule, and the execution horizon stay fixed. Only the observation passed to the VLA changes among the stale frame <span class="m">o<sub>t−h</sub></span>, the WM4VLA forecast <span class="m">ô<sub>t</sub></span>, and the oracle future observation <span class="m">o<sub>t</sub></span>.</p>
+            <p>Frozen policy and schedule stay fixed. Only the visual input varies across stale <span class="m">o<sub>t−h</sub></span>, forecast <span class="m">ô<sub>t</sub></span>, and oracle <span class="m">o<sub>t</sub></span>.</p>
           </div>
           <div class="iso-grid">
             <div class="iso-row" style="--stale:47.56;--fc:55.91;--oracle:60.53">
@@ -297,7 +297,7 @@
                 <div class="f"><dt><i></i>WM4VLA forecast</dt><dd class="num">66.80<small>%</small></dd></div>
                 <div class="o"><dt><i></i>Oracle future</dt><dd class="num">87.59<small>%</small></dd></div>
               </dl>
-              <p class="iso-note">Visual foresight closes most of the gap toward oracle future views.</p>
+              <p class="iso-note">Closes most of the gap to oracle views.</p>
             </div>
           </div>
         </div>
@@ -310,13 +310,13 @@
         <header class="head rv">
           <p class="eyebrow"><b>Chapter 2</b>The Speed–Horizon Coupling</p>
           <h2 class="h2" id="cp-title">Why a slow world model defeats its own purpose.</h2>
-          <p class="lede">Because forecasting runs before VLA inference, every extra millisecond of world-model latency stretches the forecast horizon <span class="m">h</span> and makes the future harder to predict.</p>
+          <p class="lede">Every millisecond of world-model latency stretches the forecast horizon <span class="m">h</span>, making the future harder to predict.</p>
         </header>
 
         <div class="part-head rv">
           <p class="part-k">Part A · Coupling Lab</p>
-          <h3 class="h3">Step through the acceleration and watch the horizon follow.</h3>
-          <p class="part-p">Each stage is one cumulative row of the RTX&nbsp;4090 acceleration ablation. Select a stage or replay the sequence, and the three readouts update along the causal chain from latency to horizon to fidelity.</p>
+          <h3 class="h3">Faster inference shortens the forecast horizon.</h3>
+          <p class="part-p">Cumulative RTX&nbsp;4090 ablation from 4.18&nbsp;s down to 31.3&nbsp;ms.</p>
         </div>
 
         <div class="card lab rv" id="lab">
@@ -376,13 +376,13 @@
                   <div class="fid-ax"><span>0.955</span><span>0.985</span></div>
                 </div>
               </div>
-              <p class="lab-find">Under the same adapted VLA and Meta-World protocol over <span class="m">d</span> = 1 to 4, the <b>31.3&nbsp;ms</b> student reaches <b>63.17%</b> macro success, closely matching the <b>63.40%</b> achieved by the <b>4.18&nbsp;s</b> teacher.</p>
+              <p class="lab-find">Meta-World macro success: <b>63.17%</b> with the <b>31.3&nbsp;ms</b> student vs <b>63.40%</b> with the <b>4.18&nbsp;s</b> teacher.</p>
             </div>
           </div>
         </div>
 
         <details class="more rv">
-          <summary>Table 4 · Full acceleration ablation with exact values</summary>
+          <summary>Table 4 · Acceleration ablation</summary>
           <div class="more-body">
 <div class="tbl">
 <h4 class="tbl-title"><span>Table 4</span>Acceleration ablation</h4>
@@ -405,8 +405,8 @@
         <div class="part">
           <div class="part-head rv">
             <p class="part-k">Part B · Skip-Dynamics DiT</p>
-            <h3 class="h3">One model lands on any scheduled horizon in a single jump.</h3>
-            <p class="part-p">The world model predicts the target observation directly from a source image, the committed action prefix, and the desired horizon without rolling out intermediate frames.</p>
+            <h3 class="h3">Direct jumps to any scheduled horizon.</h3>
+            <p class="part-p">Predicts the target frame directly from source image, action prefix, and horizon without intermediate rollouts.</p>
           </div>
 
           <div class="card dit rv" id="dit" data-h="3">
@@ -428,9 +428,9 @@
               </div>
 
               <ul class="dit-legend" aria-live="polite">
-                <li class="is-jump"><i aria-hidden="true"></i><span>One direct prediction across <b class="num" id="ditLgH">3</b> control <span id="ditLgHs">steps</span></span></li>
-                <li class="is-skip"><i aria-hidden="true"></i><span id="ditLgSkip"><b class="num">2</b> intermediate frames never generated</span></li>
-                <li class="is-act"><i aria-hidden="true"></i><span>Committed prefix <span class="m" id="ditLgAct">a<sub>1</sub> … a<sub>3</sub></span></span></li>
+                <li class="is-jump"><i aria-hidden="true"></i><span>Direct jump · <b class="num" id="ditLgH">3</b> <span id="ditLgHs">steps</span></span></li>
+                <li class="is-skip"><i aria-hidden="true"></i><span id="ditLgSkip"><b class="num">2</b> intermediate frames skipped</span></li>
+                <li class="is-act"><i aria-hidden="true"></i><span>Action prefix <span class="m" id="ditLgAct">a<sub>1</sub> … a<sub>3</sub></span></span></li>
               </ul>
             </div>
 
@@ -470,14 +470,14 @@
         <header class="head rv">
           <p class="eyebrow"><b>Chapter 3</b>Swap Either Half</p>
           <h2 class="h2" id="md-title">One visual interface across world models and VLAs.</h2>
-          <p class="lede">Because WM4VLA communicates in RGB image space rather than policy-specific latents, either the world model or the VLA backbone can be upgraded independently.</p>
+          <p class="lede">Communicating in RGB image space decouples world-model upgrades from VLA backbone swaps.</p>
         </header>
 
         <div class="card mod rv" id="mod" data-axis="wm">
           <div class="mod-bar">
             <div class="seg" role="group" aria-label="Transfer axis">
-              <button type="button" data-axis="wm" aria-pressed="true">Axis 1 · Upgrade the world model</button>
-              <button type="button" data-axis="vla" aria-pressed="false">Axis 2 · Swap the VLA backbone</button>
+              <button type="button" data-axis="wm" aria-pressed="true">Upgrade World Model</button>
+              <button type="button" data-axis="vla" aria-pressed="false">Swap VLA Backbone</button>
             </div>
           </div>
 
@@ -513,20 +513,20 @@
 
           <div class="mod-out" data-panel="wm">
             <div class="mod-lead">
-              <h4>Frozen π<sub>0.5</sub> macro success averaged over <span class="m">d</span> = 1 to 4</h4>
+              <h4>Frozen π<sub>0.5</sub> · Meta-World macro avg</h4>
               <p class="mod-big num"><span data-src="tab-dreamdojo@1|Avg.|Cosmos@4">55.91</span><span class="mod-arrow" aria-hidden="true">→</span><span class="sr-only"> to </span><strong data-src="tab-dreamdojo@1|Avg.|DreamDojo@4">58.43</strong><small>%</small></p>
               <p><span class="chip" id="modGainWm">+2.52 pp</span></p>
-              <p class="mod-lead-p">DreamDojo improves all four difficulty levels under the frozen policy. Adapted WM4VLA+ reaches <b data-src="tab-dreamdojo@2|Avg.|Cosmos@4">63.17</b>% on Cosmos and <b data-src="tab-dreamdojo@2|Avg.|DreamDojo@4">62.78</b>% on DreamDojo.</p>
+              <p class="mod-lead-p">Improves every difficulty tier under frozen π<sub>0.5</sub>. Adapted WM4VLA+ reaches <b data-src="tab-dreamdojo@2|Avg.|Cosmos@4">63.17</b>% on Cosmos and <b data-src="tab-dreamdojo@2|Avg.|DreamDojo@4">62.78</b>% on DreamDojo.</p>
             </div>
             <div class="mod-mx" id="modMxWm" role="table" aria-label="Frozen policy success by difficulty with each world model, averaged over delays"></div>
           </div>
 
           <div class="mod-out" data-panel="vla" hidden>
             <div class="mod-lead">
-              <h4>WM4VLA+ over VLASH on GR00T-N1.6 macro success</h4>
+              <h4>GR00T-N1.6 · WM4VLA+ gain over VLASH</h4>
               <p class="mod-big num"><span id="modGainLo">+7.70</span><span class="mod-to"> to </span><strong id="modGainHi">+14.94</strong><small>pp</small></p>
               <p><span class="chip"><span id="modRtcLo">19.12</span> to <span id="modRtcHi">21.14</span> pp over RTC</span></p>
-              <p class="mod-lead-p">WM4VLA+ ranks first at every delay from <span class="m">d</span> = 1 to 4 and frozen WM4VLA ranks second.</p>
+              <p class="mod-lead-p">WM4VLA+ and WM4VLA take the top two spots at every delay.</p>
             </div>
             <div class="mod-mx" id="modMxVla" role="table" aria-label="GR00T-N1.6 macro success for each method at each inference delay"></div>
           </div>
@@ -535,12 +535,12 @@
         <div class="duo">
           <div class="card rv">
             <h4>Better forecasts, better control.</h4>
-            <p>Across world-model training checkpoints, higher forecast PSNR translates monotonically into higher downstream VLA success.</p>
+            <p>Higher forecast PSNR maps monotonically to higher VLA success across checkpoints.</p>
             <div class="pl" id="plCorr"><noscript><img src="assets/img/wm_vla_corr.webp" width="2000" height="1590" loading="lazy" decoding="async" alt="Line plot of VLA success against world-model PSNR across five training checkpoints from 4k to 20k iterations, rising monotonically" /></noscript></div>
           </div>
           <div class="card rv">
             <h4>All six horizons improve together.</h4>
-            <p>PSNR and SSIM of the multi-horizon teacher rise concurrently at every horizon from <span class="m">h</span> = 1 to 6 during training.</p>
+            <p>Multi-horizon teacher PSNR and SSIM climb concurrently across <span class="m">h</span> = 1 to 6.</p>
             <div class="pl" id="plScale"><noscript><img src="assets/img/wm_scaling.webp" width="2000" height="784" loading="lazy" decoding="async" alt="Two line plots of PSNR and SSIM against training iteration for forecast horizons one to six, all rising" /></noscript></div>
           </div>
         </div>
@@ -553,13 +553,13 @@
         <header class="head rv">
           <p class="eyebrow"><b>Chapter 4</b>Real-World &amp; Benchmarks</p>
           <h2 class="h2" id="ev-title">Tested on moving hardware and across 62 simulated tasks.</h2>
-          <p class="lede">A dynamic conveyor-picking task on a Franka Research&nbsp;3, all 50 tasks of Meta-World MT50, and 12 highly dynamic Kinetix environments.</p>
+          <p class="lede">Franka Research&nbsp;3 conveyor picking, Meta-World MT50, and 12 dynamic Kinetix environments.</p>
         </header>
 
         <div class="part-head rv">
           <p class="part-k">Part A · Real World</p>
           <h3 class="h3">Conveyor picking on a Franka Research&nbsp;3.</h3>
-          <p class="part-p">The π<sub>0.5</sub> VLA and the accelerated world model share a single NVIDIA RTX&nbsp;4090. WM4VLA predicts both camera views at the next chunk start and combines them with the propagated robot state.</p>
+          <p class="part-p">π<sub>0.5</sub> and the 31.3&nbsp;ms world model run together on one RTX&nbsp;4090.</p>
         </div>
         <figure class="card plate rv">
           <div class="plate-scroll" tabindex="0" role="region" aria-label="Qualitative comparison frames"><img src="assets/img/franka_4row.webp" width="2000" height="852" loading="lazy" decoding="async" alt="Four rows of camera frames for Sync, Naive Async, RTC, and WM4VLA. The first three rollouts are marked Failure and the WM4VLA rollout is marked Success" /></div>
@@ -573,8 +573,8 @@
           </div>
           <div class="card rv">
             <dl class="rw-stats">
-              <div><dd class="num">62<small>%</small></dd><dt>WM4VLA success over 50 trials, against 52% for RTC</dt></div>
-              <div><dd class="num">18.04<small>s</small></dd><dt>Completion time averaged over successful trials, against 19.72&nbsp;s for RTC</dt></div>
+              <div><dd class="num">62<small>%</small></dd><dt>Success over 50 trials · vs 52% RTC</dt></div>
+              <div><dd class="num">18.04<small>s</small></dd><dt>Avg completion time · vs 19.72&nbsp;s RTC</dt></div>
             </dl>
 <div class="tbl">
 <h4 class="tbl-title"><span>Table 3</span>Real-world conveyor picking</h4>
@@ -597,37 +597,34 @@
         <div class="part">
           <div class="part-head rv">
             <p class="part-k">Part B · Delay Robustness</p>
-            <h3 class="h3">Success against inference delay, one line per method.</h3>
-            <p class="part-p">Meta-World MT50 macro success across inference delays <span class="m">d</span> = 1 to 4 against the zero-delay base policy.</p>
+            <h3 class="h3">Robust across inference delays.</h3>
+            <p class="part-p">Meta-World MT50 macro success across delays <span class="m">d</span> = 1 to 4.</p>
           </div>
           <div class="charts rv" id="charts">
             <div class="card chart" data-chart="frozen">
               <h4>Meta-World · Frozen π<sub>0.5</sub></h4>
-              <p>No policy adaptation · Table 1</p>
+              <p>No adaptation · Table 1</p>
               <div class="chart-plot"></div>
               <div class="legend"></div>
-              <p class="chart-note">WM4VLA holds the highest macro average at every delay.</p>
             </div>
             <div class="card chart" data-chart="adapted">
               <h4>Meta-World · Adapted π<sub>0.5</sub></h4>
-              <p>Each method adapts the VLA · Table 2</p>
+              <p>Adapted VLA · Table 2</p>
               <div class="chart-plot"></div>
               <div class="legend"></div>
-              <p class="chart-note">WM4VLA+ ranks first at every delay and stays above the zero-delay line at <span class="m">d</span> = 1 and 2.</p>
             </div>
             <div class="card chart" data-chart="gr00t">
               <h4>Meta-World · GR00T-N1.6</h4>
-              <p>Swapped VLA backbone · Table 6</p>
+              <p>Swapped backbone · Table 6</p>
               <div class="chart-plot"></div>
               <div class="legend"></div>
-              <p class="chart-note">The two WM4VLA variants take the top two positions at every delay.</p>
             </div>
           </div>
 
           <div class="card fs rv">
             <div>
               <h4>Against visual-foresight baselines</h4>
-              <p>Macro success over <span class="m">d</span> = 1 to 4 on Meta-World MT50 with the π<sub>0.5</sub> backbone.</p>
+              <p>Meta-World MT50 macro avg · <span class="m">d</span> = 1 to 4</p>
             </div>
             <ol>
               <li style="--v:31.06"><b class="num">31.06<small>%</small></b><i></i><span>Jetson-PI</span></li>
@@ -641,8 +638,8 @@
         <div class="part">
           <div class="part-head rv">
             <p class="part-k">Part C · Benchmark Tables</p>
-            <h3 class="h3">Every number, exactly as reported.</h3>
-            <p class="part-p">Success rates are in percent. Shading marks <span class="key b1">best</span> and <span class="key b2">second-best</span> results.</p>
+            <h3 class="h3">Full benchmark results.</h3>
+            <p class="part-p">Values in percent · <span class="key b1">best</span> and <span class="key b2">second-best</span></p>
           </div>
           <div class="tabs rv" id="tabs">
             <div class="tabs-bar">
@@ -736,7 +733,7 @@
 </div>
               </div>
               <details class="more">
-                <summary>Statistical analysis · multi-seed evaluation and task-level significance</summary>
+                <summary>Statistical analysis · Multi-seed and significance tests</summary>
                 <div class="more-body">
 <div class="tbl">
 <h4 class="tbl-title"><span>Statistics</span>Multi-seed evaluation</h4>
@@ -782,7 +779,6 @@
               <figure class="tbl-fig">
                 <h4 class="tbl-title"><span>Figure</span>Kinetix solve rates</h4>
                 <img style="margin-top:12px" src="assets/img/kinetix_results.webp" width="2000" height="1040" loading="lazy" decoding="async" alt="Grid of line plots of Kinetix solve rates against policy delay for individual tasks and their mean, comparing WM4VLA with baselines" />
-                <figcaption class="tbl-cap">Solve rates across 12 Kinetix environments under varying policy delay, world-model delay, and execution horizon.</figcaption>
               </figure>
             </div>
 
