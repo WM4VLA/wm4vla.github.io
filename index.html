@@ -387,11 +387,11 @@
 
                     <div class="net-block" id="netBlock">
                       <span class="net-repeat">×N</span>
-                      <div class="net-adaln" data-adaln="0">Scale &amp; Shift <span>AdaLN</span></div>
+                      <div class="net-adaln" data-adaln="0">Scale &amp; Shift</div>
                       <div class="net-op" id="netSelfAttn">Self-Attention</div>
-                      <div class="net-adaln" data-adaln="1">Scale &amp; Shift <span>AdaLN</span></div>
+                      <div class="net-adaln" data-adaln="1">Scale &amp; Shift</div>
                       <div class="net-op is-xattn" id="netCrossAttn">Cross-Attention</div>
-                      <div class="net-adaln" data-adaln="2">Scale &amp; Shift <span>AdaLN</span></div>
+                      <div class="net-adaln" data-adaln="2">Scale &amp; Shift</div>
                       <div class="net-op" id="netFfn">FFN</div>
                     </div>
 
@@ -401,16 +401,15 @@
                     </div>
                   </div>
 
-                  <div class="net-cond">
-                    <div class="net-branch is-hor">
+                  <div class="net-cond" id="netCond">
+                    <div class="net-branch is-hor" id="netBranchHor">
                       <div class="net-enc is-hor" id="netHorEnc">
                         <b>Horizon Encoder</b>
-                        <span>AdaLN modulation</span>
                       </div>
                       <div class="net-in-card" id="netHorIn">
                         <div class="dit-hbar-head">
-                          <span class="dit-in-k">Horizon <span class="m">h</span> · <span class="m"><span class="bar">h</span></span></span>
-                          <b class="num" id="ditHbar">0.4</b>
+                          <span class="dit-in-k">Horizon <span class="m">h</span> = <strong class="num" id="ditHVal">3</strong></span>
+                          <b class="num"><span class="m"><span class="bar">h</span></span> = <span id="ditHbar">0.4</span></b>
                         </div>
                         <div class="hbar-gauge" aria-hidden="true">
                           <span class="hbar-fill" id="ditHbarFill"></span>
@@ -419,7 +418,7 @@
                       </div>
                     </div>
 
-                    <div class="net-branch is-act">
+                    <div class="net-branch is-act" id="netBranchAct">
                       <div class="net-enc is-act" id="netActEnc">
                         <b>Action Encoder</b>
                         <span><span class="m">[E<sub>x</sub>(x); E<sub>A</sub>(M<sub>t,h</sub>)]</span></span>

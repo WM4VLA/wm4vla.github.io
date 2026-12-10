@@ -284,7 +284,7 @@
       ctx.stroke();
     }
 
-    const arcY0 = sy - 5, arcX0 = xSrc, arcX1 = xTgt, arcMid = cW * 0.5, arcCtrlY = -12;
+    const arcY0 = sy - 5, arcX0 = xSrc, arcX1 = xTgt, arcMid = cW * 0.5, arcCtrlY = -2;
     ctx.save();
     ctx.strokeStyle = 'rgba(0, 113, 227, 0.14)';
     ctx.lineWidth = 6;
@@ -364,6 +364,9 @@
     horIn: $('#netHorIn', root),
     actEnc: $('#netActEnc', root),
     actIn: $('#netActIn', root),
+    branchHor: $('#netBranchHor', root),
+    branchAct: $('#netBranchAct', root),
+    cond: $('#netCond', root),
   };
 
   let netPaths = [];
@@ -395,22 +398,44 @@
     if (!netEl || !netSvg || !netNodes.block) return;
     const base = netEl.getBoundingClientRect();
     if (!base.width || !base.height) return;
-    const W = base.width, H = base.height;
+
+    // Reset branch offsets before aligning encoders dead-straight to Scale & Shift 0 and Cross-Attention.
+    if (netNodes.branchHor) netNodes.branchHor.style.marginTop = '';
+    if (netNodes.branchAct) netNodes.branchAct.style.marginTop = '';
+
+    const preBlock = boxOf(netNodes.block, base);
+    const preAd0 = boxOf(netNodes.adaln[0], base);
+    const preCa = boxOf(netNodes.crossAttn, base);
+    const preHorEnc = boxOf(netNodes.horEnc, base);
+    const sideBySide = preHorEnc.l > preBlock.r + 8;
+
+    if (sideBySide && netNodes.branchHor && netNodes.branchAct && netNodes.cond) {
+      const condTop = boxOf(netNodes.cond, base).t;
+      const horTop = Math.max(0, Math.round(preAd0.cy - preHorEnc.h * 0.5 - condTop));
+      netNodes.branchHor.style.marginTop = `${horTop}px`;
+      const afterHor = boxOf(netNodes.branchHor, base);
+      const actEncH = netNodes.actEnc.getBoundingClientRect().height;
+      const actGap = Math.max(14, Math.round((preCa.cy - actEncH * 0.5) - afterHor.b));
+      netNodes.branchAct.style.marginTop = `${actGap}px`;
+    }
+
+    const base2 = netEl.getBoundingClientRect();
+    const W = base2.width, H = base2.height;
     netSvg.setAttribute('viewBox', `0 0 ${W.toFixed(1)} ${H.toFixed(1)}`);
     netSvg.textContent = '';
     netPaths = [];
 
-    const latIn = boxOf(netNodes.latIn, base);
-    const latOut = boxOf(netNodes.latOut, base);
-    const block = boxOf(netNodes.block, base);
-    const ad = netNodes.adaln.map((n) => boxOf(n, base));
-    const sa = boxOf(netNodes.selfAttn, base);
-    const ca = boxOf(netNodes.crossAttn, base);
-    const ffn = boxOf(netNodes.ffn, base);
-    const horEnc = boxOf(netNodes.horEnc, base);
-    const horIn = boxOf(netNodes.horIn, base);
-    const actEnc = boxOf(netNodes.actEnc, base);
-    const actIn = boxOf(netNodes.actIn, base);
+    const latIn = boxOf(netNodes.latIn, base2);
+    const latOut = boxOf(netNodes.latOut, base2);
+    const block = boxOf(netNodes.block, base2);
+    const ad = netNodes.adaln.map((n) => boxOf(n, base2));
+    const sa = boxOf(netNodes.selfAttn, base2);
+    const ca = boxOf(netNodes.crossAttn, base2);
+    const ffn = boxOf(netNodes.ffn, base2);
+    const horEnc = boxOf(netNodes.horEnc, base2);
+    const horIn = boxOf(netNodes.horIn, base2);
+    const actEnc = boxOf(netNodes.actEnc, base2);
+    const actIn = boxOf(netNodes.actIn, base2);
 
     const gLines = svg('g', { class: 'net-wires' });
     const gPulses = svg('g', { class: 'net-pulses' });
@@ -420,7 +445,7 @@
     const BLUE = '#0071E3';
     const NAVY = '#15467A';
     const TEAL = '#0F766E';
-    const SLATE = '#5c6470';
+    const SLATE = '#646c78';
 
     const occluders = [ad[0], sa, ad[1], ca, ad[2], ffn].map((b) => [b.t + 1, b.b - 1]);
     const registerPulse = (d, color, phase, speed, radius, occlude) => {
@@ -428,117 +453,109 @@
       gLines.appendChild(p);
       const len = p.getTotalLength ? p.getTotalLength() : 0;
       if (len < 6) return;
-      const dot = svg('circle', { class: 'net-dot', r: radius || 3.1, fill: color });
+      const dot = svg('circle', { class: 'net-dot', r: radius || 2.8, fill: color });
       gPulses.appendChild(dot);
       netPaths.push({ p, len, dot, phase, speed, occlude: occlude ? occluders : null });
     };
 
     // 1. Main Vertical Video Latent Spine inside DiT Block.
     const xMain = sa.cx;
+    const yPlus = [
+      (sa.b + ad[1].t) * 0.5,
+      (ca.b + ad[2].t) * 0.5,
+      Math.min(block.b - 10, ffn.b + 12),
+    ];
     const spineSegs = [
       [latIn.b + 2, ad[0].t - 2, true],
       [ad[0].b, sa.t - 2, true],
-      [sa.b, ad[1].t - 2, true],
+      [sa.b, yPlus[0] - 5.5, false],
+      [yPlus[0] + 5.5, ad[1].t - 2, true],
       [ad[1].b, ca.t - 2, true],
-      [ca.b, ad[2].t - 2, true],
+      [ca.b, yPlus[1] - 5.5, false],
+      [yPlus[1] + 5.5, ad[2].t - 2, true],
       [ad[2].b, ffn.t - 2, true],
-      [ffn.b, latOut.t - 2, true],
+      [ffn.b, yPlus[2] - 5.5, false],
+      [yPlus[2] + 5.5, latOut.t - 2, true],
     ];
     spineSegs.forEach(([y1, y2, arr]) => {
       if (y2 <= y1) return;
-      gLines.appendChild(svg('line', { x1: xMain, y1, x2: xMain, y2: arr ? y2 - 3 : y2, stroke: SLATE, 'stroke-width': 1.4 }));
+      gLines.appendChild(svg('line', { x1: xMain, y1, x2: xMain, y2: arr ? y2 - 3 : y2, stroke: SLATE, 'stroke-width': 1.25 }));
       if (arr) addArrow(gLines, xMain, y2, 'down', SLATE);
     });
-    // Continuous downward latent stream pulse from top Video Latent to bottom Updated Latent (passes cleanly behind layer cards).
-    registerPulse(`M ${xMain} ${latIn.b + 2} L ${xMain} ${latOut.t - 4}`, BLUE, 0.0, 0.42, 3.0, true);
-    registerPulse(`M ${xMain} ${latIn.b + 2} L ${xMain} ${latOut.t - 4}`, BLUE, 0.5, 0.42, 3.0, true);
+    registerPulse(`M ${xMain} ${latIn.b + 2} L ${xMain} ${latOut.t - 4}`, BLUE, 0.0, 0.40, 2.7, true);
+    registerPulse(`M ${xMain} ${latIn.b + 2} L ${xMain} ${latOut.t - 4}`, BLUE, 0.5, 0.40, 2.7, true);
 
-    // 2. Three Crisp Left-Side Residual Skip Connections (+ sum nodes, NVIDIA GEAR DiT signature).
+    // 2. Three Crisp Left-Side Residual Skip Connections (+ sum nodes neatly inside .net-block).
     const xRes = block.l + 11;
     const resGroups = [
-      { yTop: ad[0].t - 7, yBot: (sa.b + ad[1].t) * 0.5 },
-      { yTop: (sa.b + ad[1].t) * 0.5, yBot: (ca.b + ad[2].t) * 0.5 },
-      { yTop: (ca.b + ad[2].t) * 0.5, yBot: ffn.b + 9 },
+      { yTop: ad[0].t - 10, yBot: yPlus[0] },
+      { yTop: yPlus[0], yBot: yPlus[1] },
+      { yTop: yPlus[1], yBot: yPlus[2] },
     ];
-    resGroups.forEach((rg) => {
+    resGroups.forEach((rg, gi) => {
       const r = 6;
-      const dRes = `M ${xMain} ${rg.yTop} L ${xRes + r} ${rg.yTop} Q ${xRes} ${rg.yTop} ${xRes} ${rg.yTop + r} L ${xRes} ${rg.yBot - r} Q ${xRes} ${rg.yBot} ${xRes + r} ${rg.yBot} L ${xMain - 5.5} ${rg.yBot}`;
-      gLines.appendChild(svg('path', { d: dRes, fill: 'none', stroke: 'rgba(92, 100, 112, 0.42)', 'stroke-width': 1.15 }));
-      // Crisp '+' residual addition circle on the main vertical spine.
+      const startX = gi === 0 ? xMain : xMain - 5.5;
+      if (gi === 0) gLines.appendChild(svg('circle', { cx: xMain, cy: rg.yTop, r: 2.1, fill: SLATE }));
+      const dRes = `M ${startX} ${rg.yTop} L ${xRes + r} ${rg.yTop} Q ${xRes} ${rg.yTop} ${xRes} ${rg.yTop + r} L ${xRes} ${rg.yBot - r} Q ${xRes} ${rg.yBot} ${xRes + r} ${rg.yBot} L ${xMain - 6.5} ${rg.yBot}`;
+      gLines.appendChild(svg('path', { d: dRes, fill: 'none', stroke: 'rgba(100, 108, 120, 0.42)', 'stroke-width': 1.1 }));
+      // Crisp '+' residual addition circle.
       gLines.appendChild(svg('circle', { cx: xMain, cy: rg.yBot, r: 5.2, fill: '#fff', stroke: SLATE, 'stroke-width': 1.15 }));
-      gLines.appendChild(svg('line', { x1: xMain - 2.6, y1: rg.yBot, x2: xMain + 2.6, y2: rg.yBot, stroke: SLATE, 'stroke-width': 1.15 }));
-      gLines.appendChild(svg('line', { x1: xMain, y1: rg.yBot - 2.6, x2: xMain, y2: rg.yBot + 2.6, stroke: SLATE, 'stroke-width': 1.15 }));
+      gLines.appendChild(svg('line', { x1: xMain - 2.5, y1: rg.yBot, x2: xMain + 2.5, y2: rg.yBot, stroke: SLATE, 'stroke-width': 1.15 }));
+      gLines.appendChild(svg('line', { x1: xMain, y1: rg.yBot - 2.5, x2: xMain, y2: rg.yBot + 2.5, stroke: SLATE, 'stroke-width': 1.15 }));
     });
 
     // 3. Input -> Encoder Vertical Arrows inside Right Conditioning Column.
     if (horIn.t > horEnc.b + 4) {
-      gLines.appendChild(svg('line', { x1: horEnc.cx, y1: horIn.t - 1, x2: horEnc.cx, y2: horEnc.b + 5, stroke: BLUE, 'stroke-width': 1.6 }));
+      gLines.appendChild(svg('line', { x1: horEnc.cx, y1: horIn.t - 1, x2: horEnc.cx, y2: horEnc.b + 5, stroke: BLUE, 'stroke-width': 1.4 }));
       addArrow(gLines, horEnc.cx, horEnc.b + 2, 'up', BLUE);
-      registerPulse(`M ${horEnc.cx} ${horIn.t - 1} L ${horEnc.cx} ${horEnc.b + 2}`, BLUE, 0.1, 0.65, 2.8);
+      registerPulse(`M ${horEnc.cx} ${horIn.t - 1} L ${horEnc.cx} ${horEnc.b + 2}`, BLUE, 0.1, 0.62, 2.6);
     }
     if (actIn.t > actEnc.b + 4) {
-      gLines.appendChild(svg('line', { x1: actEnc.cx, y1: actIn.t - 1, x2: actEnc.cx, y2: actEnc.b + 5, stroke: TEAL, 'stroke-width': 1.6 }));
+      gLines.appendChild(svg('line', { x1: actEnc.cx, y1: actIn.t - 1, x2: actEnc.cx, y2: actEnc.b + 5, stroke: TEAL, 'stroke-width': 1.4 }));
       addArrow(gLines, actEnc.cx, actEnc.b + 2, 'up', TEAL);
-      registerPulse(`M ${actEnc.cx} ${actIn.t - 1} L ${actEnc.cx} ${actEnc.b + 2}`, TEAL, 0.35, 0.65, 2.8);
+      registerPulse(`M ${actEnc.cx} ${actIn.t - 1} L ${actEnc.cx} ${actEnc.b + 2}`, TEAL, 0.35, 0.62, 2.6);
     }
 
-    // 4. Side-by-Side Desktop Routing (Horizon 3-Tap AdaLN Bus + Action -> Cross-Attention K,V).
-    const sideBySide = horEnc.l > block.r + 8;
+    // 4. Side-by-Side Desktop Routing: Dead-Straight Horizon -> Scale & Shift 0 and Action -> Cross-Attention!
     if (sideBySide) {
-      const busX = block.r + Math.max(12, (horEnc.l - block.r) * 0.42);
+      const busX = block.r + Math.max(14, (horEnc.l - block.r) * 0.44);
       const r = 6;
-      const yH = horEnc.cy;
+      const y0 = ad[0].cy;
+      const y1 = ad[1].cy;
+      const y2 = ad[2].cy;
 
-      // Trunk from Horizon Encoder left port to busX, then down through all 3 AdaLN taps.
-      const dTop = Math.abs(yH - ad[0].cy) < 4
-        ? `M ${horEnc.l} ${ad[0].cy} L ${ad[0].r + 5} ${ad[0].cy}`
-        : `M ${horEnc.l} ${yH} L ${busX + r} ${yH} Q ${busX} ${yH} ${busX} ${yH + (ad[0].cy > yH ? r : -r)} L ${busX} ${ad[0].cy - (ad[0].cy > yH ? r : -r)} Q ${busX} ${ad[0].cy} ${busX - r} ${ad[0].cy} L ${ad[0].r + 5} ${ad[0].cy}`;
-
-      const yBusTop = Math.min(yH, ad[0].cy);
-      const yBusBot = ad[2].cy;
-      // Vertical shared AdaLN modulation spine.
+      // Dead-straight horizontal Horizon line into Scale & Shift 0.
+      gLines.appendChild(svg('line', { x1: horEnc.l, y1: y0, x2: ad[0].r + 5, y2: y0, stroke: NAVY, 'stroke-width': 1.35, 'stroke-opacity': '0.82' }));
+      // Junction node at (busX, y0) dropping down cleanly to Scale & Shift 1 & 2.
+      gLines.appendChild(svg('circle', { cx: busX, cy: y0, r: 2.3, fill: NAVY }));
       gLines.appendChild(svg('path', {
-        d: `M ${horEnc.l} ${yH} L ${busX + r} ${yH} Q ${busX} ${yH} ${busX} ${yH + r} L ${busX} ${yBusBot - r} Q ${busX} ${yBusBot} ${busX - r} ${yBusBot} L ${ad[2].r + 5} ${yBusBot}`,
-        fill: 'none', stroke: NAVY, 'stroke-width': 1.5, 'stroke-opacity': '0.85',
+        d: `M ${busX} ${y0} L ${busX} ${y2 - r} Q ${busX} ${y2} ${busX - r} ${y2} L ${ad[2].r + 5} ${y2}`,
+        fill: 'none', stroke: NAVY, 'stroke-width': 1.35, 'stroke-opacity': '0.82',
       }));
-      // Horizontal taps into AdaLN 0 and AdaLN 1 (with crisp arrowheads into all 3).
-      [0, 1].forEach((idx) => {
-        const yTap = ad[idx].cy;
-        const dTap = idx === 0 && Math.abs(yH - yTap) < 4
-          ? `M ${horEnc.l} ${yTap} L ${ad[idx].r + 5} ${yTap}`
-          : `M ${busX} ${yTap} L ${ad[idx].r + 5} ${yTap}`;
-        gLines.appendChild(svg('path', { d: dTap, fill: 'none', stroke: NAVY, 'stroke-width': 1.5, 'stroke-opacity': '0.85' }));
-      });
+      // Clean horizontal branch at y1 into Scale & Shift 1.
+      gLines.appendChild(svg('circle', { cx: busX, cy: y1, r: 2.2, fill: NAVY }));
+      gLines.appendChild(svg('line', { x1: busX, y1: y1, x2: ad[1].r + 5, y2: y1, stroke: NAVY, 'stroke-width': 1.35, 'stroke-opacity': '0.82' }));
       ad.forEach((aBox) => addArrow(gLines, aBox.r + 2, aBox.cy, 'left', NAVY));
 
-      // Three synchronized Horizon Blue modulation pulses branching into AdaLN 0, 1, 2.
-      ad.forEach((aBox, idx) => {
-        const yTap = aBox.cy;
-        const dP = Math.abs(yH - yTap) < 4
-          ? `M ${horEnc.l} ${yTap} L ${aBox.r + 4} ${yTap}`
-          : `M ${horEnc.l} ${yH} L ${busX} ${yH} L ${busX} ${yTap} L ${aBox.r + 4} ${yTap}`;
-        registerPulse(dP, BLUE, (0.28 + idx * 0.08) % 1, 0.56, 2.9);
-      });
+      // Three synchronized Horizon Blue pulses.
+      registerPulse(`M ${horEnc.l} ${y0} L ${ad[0].r + 4} ${y0}`, BLUE, 0.28, 0.54, 2.7);
+      registerPulse(`M ${horEnc.l} ${y0} L ${busX} ${y0} L ${busX} ${y1} L ${ad[1].r + 4} ${y1}`, BLUE, 0.36, 0.54, 2.7);
+      registerPulse(`M ${horEnc.l} ${y0} L ${busX} ${y0} L ${busX} ${y2} L ${ad[2].r + 4} ${y2}`, BLUE, 0.44, 0.54, 2.7);
 
-      // Masked Action -> Cross-Attention (K,V) with crisp white halo bridge over vertical AdaLN bus!
-      const yAct = actEnc.cy, yCa = ca.cy;
-      const xActMid = busX + (actEnc.l - busX) * 0.55;
-      const dAct = Math.abs(yAct - yCa) < 4
-        ? `M ${actEnc.l} ${yCa} L ${ca.r + 5} ${yCa}`
-        : `M ${actEnc.l} ${yAct} L ${xActMid + r} ${yAct} Q ${xActMid} ${yAct} ${xActMid} ${yAct + (yCa > yAct ? r : -r)} L ${xActMid} ${yCa - (yCa > yAct ? r : -r)} Q ${xActMid} ${yCa} ${xActMid - r} ${yCa} L ${ca.r + 5} ${yCa}`;
-      // White knockout halo where horizontal Action trace crosses the vertical AdaLN spine.
-      gLines.appendChild(svg('path', { d: dAct, fill: 'none', stroke: '#ffffff', 'stroke-width': 5.5 }));
-      gLines.appendChild(svg('path', { d: dAct, fill: 'none', stroke: TEAL, 'stroke-width': 1.65 }));
+      // Dead-straight horizontal Action Encoder -> Cross-Attention (K,V) with crisp bridge knockout over vertical bus!
+      const yCa = ca.cy;
+      const dAct = `M ${actEnc.l} ${yCa} L ${ca.r + 5} ${yCa}`;
+      gLines.appendChild(svg('line', { x1: busX - 4, y1: yCa, x2: busX + 4, y2: yCa, stroke: '#ffffff', 'stroke-width': 6 }));
+      gLines.appendChild(svg('path', { d: dAct, fill: 'none', stroke: TEAL, 'stroke-width': 1.5 }));
       addArrow(gLines, ca.r + 2, yCa, 'left', TEAL);
 
-      // Subtle K,V port badge right beside Cross-Attention input.
-      const kvBg = svg('rect', { x: ca.r + 8, y: yCa - 15, width: 22, height: 12, rx: 4, fill: '#EBF7F5' });
-      const kvTx = svg('text', { x: ca.r + 19, y: yCa - 6.5, 'text-anchor': 'middle', fill: TEAL, 'font-family': 'JetBrains Mono, monospace', 'font-size': '8.5', 'font-weight': '600' });
-      kvTx.textContent = 'K,V';
-      gLines.appendChild(kvBg);
+      // Subtle floating K,V label cleanly above the straight teal line.
+      const kvX = (busX + actEnc.l) * 0.5;
+      const kvTx = svg('text', { x: kvX, y: yCa - 6, 'text-anchor': 'middle', fill: TEAL, 'font-family': 'JetBrains Mono, monospace', 'font-size': '9', 'font-weight': '600', 'letter-spacing': '0.03em' });
+      kvTx.textContent = 'K, V';
       gLines.appendChild(kvTx);
 
-      registerPulse(dAct, TEAL, 0.62, 0.56, 3.0);
+      registerPulse(dAct, TEAL, 0.62, 0.54, 2.8);
     }
   }
 
@@ -620,6 +637,8 @@
       : h === 2 ? '1 intermediate frame bypassed · zero rollout drift'
       : `${h - 1} intermediate frames bypassed · zero rollout drift`;
     $('#ditChipTag').textContent = `Active prefix ${h} / 6`;
+    const hValEl = $('#ditHVal');
+    if (hValEl) hValEl.textContent = String(h);
 
     slotBtns.forEach((b, j) => {
       const on = j < h;
