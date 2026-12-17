@@ -252,7 +252,10 @@
   }
   function stepDetail(delta) {
     inspecting=Math.max(0,Math.min(cues.length-1,inspecting+delta));
+    // A button that disables itself at either end would drop keyboard focus.
+    const focused=document.activeElement;
     renderCompare();
+    if (focused && focused.disabled) $(focused.id==='vfPrev' ? '#vfNext' : '#vfPrev').focus();
   }
   previews.forEach((button,view)=>button.addEventListener('click',ev=>{
     ev.stopPropagation();
@@ -314,13 +317,15 @@
     seg.sync(initial);
     const [method,title,arc] = methods[mode], rec = row('tab-real','0|'+method);
     if (rec) $('#vfRec').textContent = (rec.text[0].match(/\d+\/\d+/)||[''])[0] + ' · ' + rec.text[1] + ' s';
+    // Never leave the result of the previous method next to a different method.
+    else if (!initial) $('#vfRec').textContent = '';
     $('#vfStripK').textContent=title;
     $('#vfArc').textContent=arc;
     $('#vfVerdict').textContent=plan.note;
     const source=$('#vfSource');
     source.textContent=mode==='wm' ? '' : 'Synchronized views · 30 fps';
     if(mode==='wm'){
-      const inspect=el('button',{type:'button',id:'vfInspect','aria-haspopup':'dialog'},'Compare frames ↗');
+      const inspect=el('button',{type:'button',id:'vfInspect','aria-haspopup':'dialog'},'Compare frames <span aria-hidden="true">↗</span>');
       inspect.onclick=inspectAtPlayhead;
       source.appendChild(inspect);
       roles.forEach((_,view)=>getMap('prediction',view));

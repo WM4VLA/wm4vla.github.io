@@ -11,9 +11,9 @@
     'WM4VLA+': { c: DEEP, hero: true, mk: 'circle' },
     'WM4VLA': { c: BLUE, hero: true, mk: 'circle' },
     'RTC': { c: '#8a8a90', mk: 'square' },
-    'NaiveAsync': { c: '#b4b4ba', mk: 'tri', dash: '5 4' },
+    'NaiveAsync': { c: '#919196', mk: 'tri', dash: '5 4' },
     'REMAC': { c: '#5c6470', mk: 'diamond' },
-    'Training-TimeRTC': { c: '#9a9aa0', mk: 'square', dash: '5 4' },
+    'Training-TimeRTC': { c: '#919197', mk: 'square', dash: '5 4' },
     'VLASH': { c: '#7d8794', mk: 'tri', dash: '1.5 4' },
   };
   const LABEL = { 'NaiveAsync': 'Naive Async', 'Training-TimeRTC': 'Training-Time RTC' };
@@ -46,11 +46,11 @@
     const series = cfg.series.map((name) => {
       const st = STYLE[name];
       const pts = [1, 2, 3, 4].map((d) => all.find((r) => r.g === d && r.name === name));
-      if (pts.some((p) => !p)) return null;
+      if (pts.some((p) => !p || !isFinite(p.num[cfg.col]))) return null;
       return { name, label: LABEL[name] || name, st, v: pts.map((p) => p.num[cfg.col]), t: pts.map((p) => p.text[cfg.col]) };
     }).filter(Boolean);
     const refRow = row(cfg.ref[0], cfg.ref[1]);
-    if (!series.length || !refRow) return;
+    if (!series.length || !refRow || !isFinite(refRow.num[cfg.col])) return;
     const ref = { v: refRow.num[cfg.col], t: refRow.text[cfg.col] };
     const plot = $('.chart-plot', card), legend = $('.legend', card);
     const vals = series.flatMap((s) => s.v).concat(ref.v);
@@ -150,25 +150,25 @@
 
     function animateIn() {
       if (!geo || !clipBaseRect || !clipLeadRect) return;
-      const w = geo.w;
+      // The width is read on every frame. A redraw during the sweep replaces the clip rectangles and may change the width.
       const delay = cardIdx * 115;
       setTimeout(() => {
         tween(640, (u) => {
-          const curW = w * easeOutExpo(u);
+          const curW = geo.w * easeOutExpo(u);
           clipBaseRect.setAttribute('width', curW.toFixed(1));
           markersAll.forEach((m) => { if (!m.hero && curW >= geo.x(m.i + 1) - 6) m.mk.classList.remove('mk-pre'); });
         }, () => {
-          clipBaseRect.setAttribute('width', w);
+          clipBaseRect.setAttribute('width', geo.w);
           markersAll.forEach((m) => { if (!m.hero) m.mk.classList.remove('mk-pre'); });
         });
       }, delay);
       setTimeout(() => {
         tween(840, (u) => {
-          const curW = w * easeOutExpo(u);
+          const curW = geo.w * easeOutExpo(u);
           clipLeadRect.setAttribute('width', curW.toFixed(1));
           markersAll.forEach((m) => { if (m.hero && curW >= geo.x(m.i + 1) - 6) m.mk.classList.remove('mk-pre'); });
         }, () => {
-          clipLeadRect.setAttribute('width', w);
+          clipLeadRect.setAttribute('width', geo.w);
           markersAll.forEach((m) => { if (m.hero) m.mk.classList.remove('mk-pre'); });
         });
       }, delay + 140);

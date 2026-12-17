@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://wm4vla.github.io/sitemap.xml

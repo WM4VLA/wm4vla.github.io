@@ -43,11 +43,11 @@
     video.load();
     toggle.hidden = true;
   });
-  reduced.addEventListener('change', () => { wanted = !reduced.matches && !saveData; sync(); });
+  if (reduced.addEventListener) reduced.addEventListener('change', () => { wanted = !reduced.matches && !saveData; sync(); });
   document.addEventListener('visibilitychange', sync);
   if ('IntersectionObserver' in window) {
-    new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
+    new IntersectionObserver((entries) => {
+      visible = entries[entries.length - 1].isIntersecting;
       sync();
     }).observe(video);
   }

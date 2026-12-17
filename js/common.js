@@ -88,16 +88,54 @@
   }
   const row = (id, key) => rows(id).find((r) => r.key === key);
 
-  function onVisible(node, cb, margin) {
+  // Entrance gate for figures. The callback runs once, as soon as a meaningful part of the node is
+  // on screen. It also runs for a node that was already scrolled past, so an anchor jump, a restored
+  // scroll position or a fast fling never leaves a figure stuck in its pre-entrance state. One shared
+  // observer wakes the check and scroll, resize, load and hash changes back it up.
+  const gates = new Set();
+  let gateIO = null, gateQueued = false;
+  function gateReady(node, vh) {
+    const r = node.getBoundingClientRect();
+    if (!r.width && !r.height) return false;           // display: none or a hidden panel. Wait for it.
+    if (r.bottom <= 0) return true;                    // already above the viewport
+    if (r.top >= vh) return false;
+    const seen = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+    return seen >= Math.min(r.height * 0.16, vh * 0.22) || r.top < vh * 0.5;
+  }
+  function sweepGates() {
+    gateQueued = false;
+    const vh = innerHeight || document.documentElement.clientHeight;
+    gates.forEach((g) => {
+      if (!gateReady(g.node, vh)) return;
+      gates.delete(g);
+      if (gateIO) gateIO.unobserve(g.node);
+      try { g.cb(); } catch (err) { if (window.console) console.error(err); }
+    });
+  }
+  function sweep() {
+    if (gateQueued || !gates.size) return;
+    gateQueued = true;
+    requestAnimationFrame(sweepGates);
+  }
+  function onVisible(node, cb) {
     if (!node) return;
     if (typeof IntersectionObserver !== 'function') { cb(); return; }
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); cb(); } }, { rootMargin: margin || '0px', threshold: 0.16 });
-    io.observe(node);
+    if (!gateIO) {
+      gateIO = new IntersectionObserver(sweep, { threshold: [0, 0.05, 0.16, 0.3, 0.5] });
+      addEventListener('scroll', sweep, { passive: true });
+      addEventListener('resize', sweep, { passive: true });
+      ['load', 'pageshow', 'hashchange'].forEach((type) => addEventListener(type, sweep));
+      document.addEventListener('visibilitychange', sweep);
+    }
+    gates.add({ node, cb });
+    gateIO.observe(node);
+    sweep();
   }
   function pin(name) {
     const m = new RegExp('(?:^|[#&])' + name + '=([^&]*)').exec(location.hash);
-    return m ? decodeURIComponent(m[1]) : null;
+    if (!m) return null;
+    try { return decodeURIComponent(m[1]); } catch (err) { return null; }
   }
 
-  window.WM = { $, $$, el, svg, rows, row, onVisible, pin, reduced, clamp, easeOut, easeOutExpo, smoothstep, tween, enhanceSeg };
+  window.WM = { $, $$, el, svg, rows, row, onVisible, sweep, pin, reduced, clamp, easeOut, easeOutExpo, smoothstep, tween, enhanceSeg };
 })();

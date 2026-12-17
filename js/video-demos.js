@@ -13,7 +13,7 @@
     const pauseIcon = $('#vfPlay .i-pause'), playIcon = $('#vfPlay .i-play');
     if (play.id !== 'vfPlay') play.append(playIcon.cloneNode(true), pauseIcon.cloneNode(true));
     let visible = false, wanted = autostart, name, enabled = true, active = false;
-    let request = 0, raf = 0, scrubbing = false, pending = null;
+    let request = 0, raf = 0, scrubbing = false, pending = null, failed = false;
     const time = t => box.id === 'hFilm' ? t.toFixed(2) + 's' : Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 
     function paint() {
@@ -39,9 +39,11 @@
     function sync() {
       const token = ++request;
       if (!enabled || !visible || document.hidden || !name) { video.pause(); return; }
-      if (!active && (!saveData || wanted || pending !== null)) {
+      // After a load error only an explicit play or seek retries, as the status text says.
+      if (!active && (!(saveData || failed) || wanted || pending !== null)) {
         status.hidden = true;
         active = true;
+        failed = false;
         video.preload = 'auto';
         video.src = asset(name + '.mp4');
         video.defaultPlaybackRate = video.playbackRate = rate;
@@ -59,7 +61,7 @@
       pending = null;
       if (name) wanted = autostart;
       name = next;
-      active = false;
+      active = failed = false;
       status.hidden = true;
 
       if (video.hasAttribute('src')) { video.removeAttribute('src'); video.load(); }
@@ -72,10 +74,10 @@
     video.addEventListener('pause', button);
     video.addEventListener('loadedmetadata', () => { video.playbackRate = rate; paint(); });
     video.addEventListener('error', () => {
-      status.hidden = false; wanted = active = false; video.pause(); button();
+      status.hidden = false; wanted = active = false; failed = true; video.pause(); button();
     });
     if (draw && video.requestVideoFrameCallback) {
-      const present = (_, meta) => { draw(meta.mediaTime); video.requestVideoFrameCallback(present); };
+      const present = (_, meta) => { video.requestVideoFrameCallback(present); draw(meta.mediaTime); };
       video.requestVideoFrameCallback(present);
     }
     video.addEventListener('seeked', () => { paint(); if (draw) draw(video.currentTime); });
@@ -89,13 +91,19 @@
       video.currentTime = Math.min(video.duration - .001, video.duration * seek.valueAsNumber / 1000);
       paint();
     };
+    // One arrow press on the native range is 0.1% of the clip, under one frame of the 3 s forecast clip.
+    seek.addEventListener('keydown', e => {
+      const dir = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0;
+      if (!dir || e.altKey || e.ctrlKey || e.metaKey || video.readyState < 1) return;
+      e.preventDefault();
+      seekTo(Math.max(0, video.currentTime + dir * Math.max(.05, video.duration / 60)));
+    });
     speed.value = String(rate);
     speed.onchange = () => { rate = +speed.value; video.playbackRate = rate; };
     function updateFullscreen() {
       const on = document.fullscreenElement === box || box.classList.contains('film-pop');
       expand.title = on ? 'Exit full screen' : 'Full screen';
       expand.setAttribute('aria-label', expand.title);
-      expand.setAttribute('aria-pressed', String(on));
     }
     expand.onclick = async () => {
       if (document.fullscreenElement === box) await document.exitFullscreen();
@@ -111,10 +119,15 @@
     });
     document.addEventListener('fullscreenchange', updateFullscreen);
     document.addEventListener('visibilitychange', sync);
-    new IntersectionObserver(entries => {
-      visible = entries[entries.length - 1].isIntersecting;
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(entries => {
+        visible = entries[entries.length - 1].isIntersecting;
+        sync();
+      }).observe(box);
+    } else {
+      visible = true;
       sync();
-    }).observe(box);
+    }
     button();
     updateFullscreen();
 
@@ -156,7 +169,8 @@
     $('#hInputName').textContent = actual ? 'Ground truth' : 'Input';
     $('#hInputT').textContent = actual ? 't' : 't − ' + h;
     swap.textContent = actual ? 'Show input' : 'Show ground truth';
-    swap.setAttribute('aria-pressed', String(actual));
+    // The visible label already names the next action, so a pressed state would contradict it.
+    swap.removeAttribute('aria-pressed');
     update();
   }
   swap.onclick = () => { actual = !actual; label(); };

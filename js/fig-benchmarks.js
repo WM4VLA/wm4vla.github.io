@@ -82,7 +82,7 @@
     arm();
     onPanelShow(host, () => { measure(); arm(); });
   }
-  function makeSeg(aria, opts, value, onPick) {
+  function makeSeg(aria, opts, value, onPick, anchor) {
     const box = el('div', { class: 'seg bm-seg', role: 'group', 'aria-label': aria });
     const btns = opts.map((o) => {
       const b = el('button', { type: 'button', 'aria-pressed': String(o.v === value) }, o.html);
@@ -96,7 +96,8 @@
       return b;
     });
     const th = enhanceSeg(box);
-    onPanelShow(box, () => th.sync(true));
+    // The control is not attached yet, so its tab panel is found through the chart host.
+    onPanelShow(anchor || box, () => th.sync(true));
     return box;
   }
   function floatTip(tip, cx, half, w, top) {
@@ -144,7 +145,7 @@
     const plot = el('div', { class: 'bm-plot' });
     const legendBox = el('div', { class: 'legend bm-legend' });
     const tip = el('div', { class: 'chart-tip bm-tip', role: 'status' });
-    (o.controls || []).forEach((c) => bar.appendChild(makeSeg(c.aria, c.opts, state[c.key], (v) => { state[c.key] = v; update(); })));
+    (o.controls || []).forEach((c) => bar.appendChild(makeSeg(c.aria, c.opts, state[c.key], (v) => { state[c.key] = v; update(); }, host)));
     if (o.stat) bar.appendChild(stat);
     if (bar.childElementCount) host.appendChild(bar);
     host.append(plot, legendBox);
@@ -233,9 +234,11 @@
         N.bars[s].forEach((b) => { if (ser) { b.setAttribute('fill', ser.c); b.setAttribute('data-s', ser.id); } });
       }
       N.pills.forEach((p, g) => p.g.classList.toggle('neg', model.pills[g] < 0));
-      root.setAttribute('aria-label', `${o.title}. ${o.head(state, -1)}. ` + model.series.map((s) =>
+      // Spoken summary: sentence case and commas in place of the visual middle dots.
+      const say = (t) => { t = t.replace(/ · /g, ', '); return t.charAt(0).toUpperCase() + t.slice(1); };
+      root.setAttribute('aria-label', `${o.title}. ${say(o.head(state, -1))}. Success in percent. ` + model.series.map((s) =>
         `${s.label}: ` + o.groups.map((gname, g) => `${gname} ${s.t[g]}`).join(', ')).join('. ') +
-        (model.ref ? `. ${model.ref.label}: ${model.ref.t.join(', ')}` : '') + '.');
+        (model.ref ? `. ${say(model.ref.label)}: ${model.ref.t.join(', ')}` : '') + '.');
     }
 
     function paint() {
@@ -326,7 +329,9 @@
       if (o.stat) stat.innerHTML = o.stat(model, state);
     }
     function update() {
-      model = o.model(state);
+      const next = o.model(state);
+      if (!next) return;
+      model = next;
       chrome(); dress(); spot();
       if (!root || !live) { cur = live ? target(model) : zero(model); paint(); }
       else run(copy(cur), target(model), 640, 0);
@@ -371,7 +376,7 @@
     const tip = el('div', { class: 'chart-tip bm-tip', role: 'status' });
     let metric = 'psnr', mu = 0, stopMorph = null, live = reduced, cur = 0, hot = null;
     let root = null, geo = null, clip = null, cross = null, rib = null, ser = [];
-    bar.appendChild(makeSeg('Metric', [{ v: 'psnr', html: 'PSNR (dB)' }, { v: 'ssim', html: 'SSIM' }], metric, setMetric));
+    bar.appendChild(makeSeg('Metric', [{ v: 'psnr', html: 'PSNR (dB)' }, { v: 'ssim', html: 'SSIM' }], metric, setMetric, host));
     bar.appendChild(badge);
     host.append(bar, plot, legendBox);
     const fillLegend = legendOf(legendBox, (id) => { hot = id; spot(); });
@@ -585,9 +590,11 @@
     const r = row('tab-signif', '0|WM4VLA+vs.WM4VLA');
     const seeds = ['0', '1', '2'].map((k) => row('tab-seedsens', `0|${k}`));
     if (!host || !r || seeds.some((s) => !s)) return;
-    const [a, b, delta, ci, w, p, rrb] = r.text;
+    // Units are written here, so a cell reads the same with or without a trailing % or pp.
+    const bare = (s) => s.replace(/\s*(%|pp)$/i, '');
+    const [a, b, delta, ci, w, p, rrb] = r.text.map((s, i) => (i < 3 ? bare(s) : s));
     const va = parseFloat(a), vb = parseFloat(b), ciN = (ci.match(/[\d.]+/g) || []).map(parseFloat);
-    if (ciN.length !== 2) return;
+    if (ciN.length !== 2 || !isFinite(va) || !isFinite(vb) || seeds.some((s) => !isFinite(s.num[0]))) return;
     const lo = Math.floor((va - 5) / 5) * 5, hi = Math.ceil((vb + 5) / 5) * 5;
     const pos = (v) => ((v - lo) / (hi - lo) * 100).toFixed(2) + '%';
     const gMax = Math.ceil(Math.max(ciN[1], Math.max.apply(null, seeds.map((s) => s.num[0]))) / 2) * 2;
@@ -597,10 +604,10 @@
     for (let v = lo; v <= hi; v += 5) ticks.push(`<i style="left:${pos(v)}">${v}</i>`);
     host.innerHTML =
       `<div class="sig-main">` +
-        `<p class="bm-k">Adaptation gain · paired over tasks and three seeds</p>` +
+        `<p class="bm-k">Task-level adaptation gain · 50 paired tasks</p>` +
         `<p class="sig-big"><b class="num">${delta}</b><small>pp</small></p>` +
-        `<div class="sig-db" style="--a:${pos(va)};--b:${pos(vb)}" role="img" aria-label="Macro success ${a} for WM4VLA and ${b} for WM4VLA+">` +
-          `<span class="sig-l a"><em>WM4VLA</em><b class="num">${a}</b></span><span class="sig-l b"><em>WM4VLA+</em><b class="num">${b}</b></span>` +
+        `<div class="sig-db" style="--a:${pos(va)};--b:${pos(vb)}" role="img" aria-label="Task-averaged success ${a}% for WM4VLA and ${b}% for WM4VLA+">` +
+          `<span class="sig-l a"><em>WM4VLA</em><b class="num">${a}%</b></span><span class="sig-l b"><em>WM4VLA+</em><b class="num">${b}%</b></span>` +
           `<div class="sig-track"><span class="sig-link"></span><span class="sig-dot a"></span><span class="sig-dot b"></span></div>` +
           `<div class="sig-ax" aria-hidden="true">${ticks.join('')}</div>` +
         `</div>` +
@@ -608,8 +615,8 @@
       `</div>` +
       `<div class="sig-seeds" role="table" aria-label="Paired improvement of WM4VLA+ over WM4VLA in percentage points">` +
         `<p class="bm-k">Paired gain in pp</p>` +
-        `<div class="sig-r is-ci" role="row" style="--lo:${gp(ciN[0])};--hi:${gp(ciN[1])};--at:${gp(parseFloat(delta))}"><span role="rowheader">All seeds</span><u><em></em><i></i></u><b class="num" role="cell">${delta}</b><small role="cell">95% CI</small></div>` +
-        seeds.map((s, i) => `<div class="sig-r" role="row" style="--w:${gp(s.num[0])};--i:${i}"><span role="rowheader">Seed ${s.name}</span><u><em></em></u><b class="num" role="cell">${s.text[0]}</b><small role="cell">${pText(s.text[1])}</small></div>`).join('') +
+        `<div class="sig-r is-ci" role="row" style="--lo:${gp(ciN[0])};--hi:${gp(ciN[1])};--at:${gp(parseFloat(delta))};--i:0"><span role="rowheader">All seeds</span><u><em></em><i></i></u><b class="num" role="cell">${delta}</b><small role="cell">95% CI</small></div>` +
+        seeds.map((s, i) => `<div class="sig-r" role="row" style="--w:${gp(s.num[0])};--i:${i}"><span role="rowheader">Seed ${s.name}</span><u><em></em></u><b class="num" role="cell">${bare(s.text[0])}</b><small role="cell">${pText(s.text[1])}</small></div>`).join('') +
         `<div class="sig-r is-ax" aria-hidden="true"><span></span><u><i>0</i><i>${gMax / 2}</i><i>${gMax}</i></u><b></b><small></small></div>` +
       `</div>`;
     if (reduced) host.classList.add('in');

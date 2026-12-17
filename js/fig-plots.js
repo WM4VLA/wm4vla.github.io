@@ -92,7 +92,7 @@
       plot.textContent = '';
       root = svg('svg', {
         viewBox: `0 0 ${w} ${h}`, width: w, height: h, role: 'img',
-        'aria-label': 'VLA success against world-model PSNR over five training checkpoints. ' + P.map((p) => `${p.ckpt}: ${p.psnr.toFixed(4)} dB, ${p.success.toFixed(2)} percent`).join('. ') + '. Spearman rho 1.00, p 0.017.',
+        'aria-label': 'Mean VLA success over d = 1 to 4 against mean world-model PSNR over h = 1 to 6 for five teacher checkpoints. ' + P.map((p) => `${p.ckpt}: ${p.psnr.toFixed(4)} dB, ${p.success.toFixed(2)} percent`).join('. ') + '. Spearman rho 1.00, p 0.017.',
       });
       const id = `plc${++uid}`, defs = svg('defs');
       const cp = svg('clipPath', { id: id + 'c' });
@@ -160,7 +160,7 @@
       tip.innerHTML = `<h5>Checkpoint ${p.ckpt}</h5>` +
         `<div><span>WM PSNR</span><b>${p.psnr.toFixed(4)} dB</b></div>` +
         `<div><span>VLA success</span><b>${p.success.toFixed(2)}%</b></div>` +
-        `<div class="lead"><span>Gain over ${base.ckpt}</span><b>${i ? '+' + (p.success - base.success).toFixed(2) + ' pp' : '—'}</b></div>`;
+        `<div class="lead"><span>Gain over ${base.ckpt}</span><b>${i ? '+' + (p.success - base.success).toFixed(2) + ' pp' : 'baseline'}</b></div>`;
       // The upper-left of this plot holds no data, so the readout docks there and never covers a point.
       tip.style.left = (m.l + 10) + 'px';
       tip.style.top = (m.t + 4) + 'px';
@@ -372,7 +372,7 @@
     const M = [
       { k: 'wm', name: 'WM4VLA', c: '#0071E3', sw: 2.6, band: 0.15, hero: true, lab: 'end' },
       { k: 'rtc', name: 'RTC', c: '#4B5563', sw: 1.7, band: 0.09, lab: 'start' },
-      { k: 'async', name: 'Naive Async', c: '#9A9589', sw: 1.6, band: 0.13, lab: 'start' },
+      { k: 'async', name: 'Naive Async', c: '#979286', sw: 1.6, band: 0.13, lab: 'start' },
       { k: 'sync', name: 'Sync', c: '#B0562B', sw: 1.7, band: 0.1, lab: 'end' },
     ];
     const PAN = [
@@ -415,7 +415,7 @@
     let root = null, geo = null, clip = null, cross = null, play = null;
 
     M.forEach((mt) => {
-      const b = el('button', { type: 'button', class: 'pl-pill', 'aria-pressed': 'false', 'aria-label': `${mt.name}, trial completed at ${mt.end.toFixed(2)} seconds` });
+      const b = el('button', { type: 'button', class: 'pl-pill', 'aria-pressed': 'false', 'aria-label': `${mt.name}, plotted rollout completed at ${mt.end.toFixed(2)} seconds` });
       b.appendChild(swatch(mt.c, mt.hero ? 3 : 2.2));
       b.insertAdjacentHTML('beforeend', `<span>${mt.name}</span><b>${mt.end.toFixed(2)} s</b>`);
       const on = () => { keyHot = mt.k; spot(); }, off = () => { if (keyHot === mt.k) { keyHot = ''; spot(); } };
@@ -435,8 +435,8 @@
       plot.textContent = '';
       root = svg('svg', {
         viewBox: `0 0 ${w} ${h}`, width: w, height: h, tabindex: 0, role: 'img',
-        'aria-label': 'End-effector translation in metres and rotation in radians over time for four methods, with 10th to 90th percentile bands. Trial completion: ' +
-          M.map((mt) => `${mt.name} ${mt.end.toFixed(2)} s`).join(', ') + '. The Sync curve is broken wherever control stalls.',
+        'aria-label': 'End-effector translation in metres and rotation in radians over time in successful real-world trials. Each curve is one rollout and each band spans the 10th to 90th percentiles. Completion times of the plotted rollouts: ' +
+          M.map((mt) => `${mt.name} ${mt.end.toFixed(2)} s`).join(', ') + '. Breaks in the Sync curve mark gaps above 75 ms.',
       });
       const id = `plt${++uid}`, defs = svg('defs'), cp = svg('clipPath', { id });
       clip = svg('rect', { x: 0, y: 0, width: 0, height: h });
@@ -517,6 +517,7 @@
       });
     }
     function race() {
+      if (!root) { T = TMAX; return; }   // not drawn yet: the first draw then shows the finished state
       if (stopRace) stopRace();
       hide();
       racing = true;
@@ -549,7 +550,7 @@
         });
         let cells;
         if (t > mt.end || (r[0] && r[0].done)) cells = `<em>done at ${mt.end.toFixed(2)} s</em>`;
-        else if (!r[0] || !r[1]) cells = '<em>—</em>';
+        else if (!r[0] || !r[1]) cells = '<em>no data</em>';
         else if (r[0].stall || r[1].stall) cells = '<em>stalled</em>';
         else cells = `<b>${PAN[0].fmt(r[0].v)}</b><b>${PAN[1].fmt(r[1].v)}</b>`;
         rows += `<div data-k="${mt.k}"${mt.k === hot ? ' class="lead"' : ''}><span><i style="background:${mt.c}"></i>${mt.name}</span>${cells}</div>`;

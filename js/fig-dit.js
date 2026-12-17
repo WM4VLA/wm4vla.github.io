@@ -87,12 +87,21 @@
     return add(p, 'path', { d, class: 'dit-ah ' + cls });
   }
 
+  // Frame thumbnails come from the horizon film (js/video-demos.js). If that module is missing or
+  // fails, a plain plane stands in so the rest of the plate still draws.
+  function frame(g, role, x, y, w, hh, clipId) {
+    try {
+      if (window.WM.horizonClip) { window.WM.horizonClip.thumbnail(g, role, x, y, w, hh, clipId); return; }
+    } catch (err) { /* fall through to the plain plane */ }
+    add(g, 'rect', { x, y, width: w, height: hh, 'clip-path': `url(#${clipId})`, fill: '#edf2f8' });
+  }
+
   /* ---------- State ---------- */
   const plate = $('#ditPlate', root), svgEl = $('#ditSvg', root);
   const segEl = $('#ditH', root), btns = $$('#ditH [data-h]', root);
   const seg = enhanceSeg(segEl, () => btns.find((b) => b.getAttribute('aria-pressed') === 'true'));
   let h = 3, hf = 3, mode = '', L = null, R = null;
-  let cancelH = null, cancelNum = null, pulseTimers = [], pulseCancels = [];
+  let cancelH = null, cancelNum = null, pulseTimers = [], pulseCancels = [], pulseEnd = 0;
 
   /* ---------- Build the plate for the active layout ---------- */
   function build() {
@@ -132,13 +141,13 @@
     // Forecast plane at t.
     const gT = add(gStrip, 'g', { class: 'dit-tgt' });
     add(gT, 'rect', { x: tx(6) - L.fw / 2 - 3.5, y: fTop - 3.5, width: L.fw + 7, height: L.fh + 7, rx: fr + 3.5, class: 'dit-tgt-halo' });
-    window.WM.horizonClip.thumbnail(gT, 'tgt', tx(6) - L.fw / 2, fTop, L.fw, L.fh, 'ditClipT');
+    frame(gT, 'tgt', tx(6) - L.fw / 2, fTop, L.fw, L.fh, 'ditClipT');
     add(gT, 'rect', { x: tx(6) - L.fw / 2, y: fTop, width: L.fw, height: L.fh, rx: fr, class: 'dit-tgt-edge' });
     add(gT, 'rect', { x: tx(6) - L.fw / 2, y: fTop, width: L.fw, height: L.fh, rx: fr, class: 'dit-tgt-flash' });
     math(gStrip, tx(6), mathY, 'ô_t', F.math, 'middle', 'is-blue');
     // Source plane at t - h. The group glides along the axis.
     const gS = add(gStrip, 'g', { class: 'dit-src' });
-    window.WM.horizonClip.thumbnail(gS, 'src', -L.fw / 2, fTop, L.fw, L.fh, 'ditClipS');
+    frame(gS, 'src', -L.fw / 2, fTop, L.fw, L.fh, 'ditClipS');
     add(gS, 'rect', { x: -L.fw / 2, y: fTop, width: L.fw, height: L.fh, rx: fr, class: 'dit-src-edge' });
     math(gS, 0, mathY, 'o_{t−h}', F.math);
     // The jump.
@@ -330,6 +339,7 @@
   function pulse() {
     if (reduced || !R || document.hidden) return;
     stopPulse();
+    pulseEnd = performance.now() + 3000;
     sweep(R.arcPulse, 820, 0, 0.26);
     lit(R.gT, 700, 700);
     R.pHor.forEach((p, i) => { sweep(p, 900, 420, 0.2); lit(R.ssEls[i], 1150 + i * 70); });
@@ -343,12 +353,15 @@
   const at = (t, k) => row(t, `0|h=${k}`);
   const sections = $$('.dit-ab', root);
   const all = [];
-  sections.forEach((s) => { for (let k = 1; k <= D; k++) { const r = at(s.dataset.t, k); if (r) all.push(r.num[0], r.num[1]); } });
+  const usable = (r) => !!r && Number.isFinite(r.num[0]) && Number.isFinite(r.num[1]);
+  sections.forEach((s) => { for (let k = 1; k <= D; k++) { const r = at(s.dataset.t, k); if (usable(r)) all.push(r.num[0], r.num[1]); } });
   const yLo = all.length ? Math.floor(Math.min.apply(null, all)) : 0, yHi = all.length ? Math.ceil(Math.max.apply(null, all)) : 1;
-  const PW = 360, PH = 60, px = (k) => 30 + (k - 1) * 60, py = (v) => 8 + (yHi - v) / (yHi - yLo) * (PH - 16);
+  const PW = 360, PH = 100, px = (k) => 30 + (k - 1) * 60, py = (v) => 8 + (yHi - v) / (yHi - yLo) * (PH - 16);
   const profs = sections.map((s) => {
     const id = s.dataset.t, data = [];
     for (let k = 1; k <= D; k++) data.push(at(id, k));
+    // A missing or incomplete table hides its panel instead of breaking the whole figure.
+    if (!data.every(usable)) { s.hidden = true; return null; }
     const heads = $$(`#${id} thead tr:nth-child(2) th`).map((th) => th.textContent.trim());
     const names = [heads[0] || 'Ours', heads[1] || 'Ablated'];
     const holder = $('.dit-prof', s);
@@ -370,8 +383,10 @@
       const b = el('button', { type: 'button', 'aria-label': `Horizon ${k + 1}. ${names[0]} ${r.text[0]} dB. ${names[1]} ${r.text[1]} dB.` }, `<span>${k + 1}</span>`);
       const show = () => {
         tip.innerHTML = `<i>h = ${k + 1}</i><b>${r.text[0]}</b><span>${r.text[1]}</span><em>+${(r.num[0] - r.num[1]).toFixed(2)} dB</em>`;
-        tip.style.left = `${(k + 0.5) / D * 100}%`;
-        tip.dataset.edge = k === 0 ? 'l' : k === D - 1 ? 'r' : '';
+        // Centre on the column, then keep the whole tip within the profile. Up to 8 px may reach into the padding.
+        const w = holder.clientWidth, half = tip.offsetWidth / 2, c = (k + 0.5) / D * w;
+        tip.dataset.edge = '';
+        tip.style.left = `${(half * 2 > w + 16 ? w / 2 : clamp(c, half - 8, w - half + 8)).toFixed(1)}px`;
         tip.classList.add('on');
       };
       const hide = () => tip.classList.remove('on');
@@ -389,7 +404,7 @@
       `<div role="row" class="is-b"><span role="rowheader"><i></i>${names[1]}</span><span role="cell" class="num"></span><span role="cell" class="num"></span></div>`;
     const cells = $$('[role="cell"]', tbl);
     return { data, mark, dotsA, dotsB, cols, cells, delta: $('.dit-ab-d b', s), gain: (k) => data[k - 1].num[0] - data[k - 1].num[1] };
-  });
+  }).filter(Boolean);
 
   const outPsnr = $('#ditPsnr'), outSsim = $('#ditSsim');
   const cur = { psnr: NaN, ssim: NaN, g: profs.map(() => NaN) };
@@ -414,6 +429,7 @@
     const final = () => {
       cur.psnr = tgt.psnr; cur.ssim = tgt.ssim; cur.g = tgt.g.slice();
       if (base) { outPsnr.textContent = base.text[0]; outSsim.textContent = base.text[2]; }
+      else { outPsnr.textContent = 'n/a'; outSsim.textContent = 'n/a'; }
       profs.forEach((p, i) => { p.delta.textContent = `+${tgt.g[i].toFixed(2)}`; });
     };
     if (cancelNum) { cancelNum(); cancelNum = null; }
@@ -435,7 +451,7 @@
     if (next === h && !instant) return;
     h = next;
     root.dataset.h = h;
-    window.WM.horizonClip.select(h);
+    try { if (window.WM.horizonClip) window.WM.horizonClip.select(h); } catch (err) { /* the film is optional */ }
     btns.forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.h === h)));
     seg.sync(!!instant);
     apply();
@@ -476,6 +492,6 @@
     if (typeof IntersectionObserver === 'function') {
       new IntersectionObserver(([e]) => { seen = e.isIntersecting; }, { threshold: 0.3 }).observe(plate);
     }
-    setInterval(() => { if (seen && !document.hidden && !cancelH) pulse(); }, 9000);
+    setInterval(() => { if (seen && !document.hidden && !cancelH && performance.now() > pulseEnd) pulse(); }, 9000);
   }
 })();

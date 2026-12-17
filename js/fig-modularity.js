@@ -87,6 +87,7 @@
       (c.swap ? '' : `<span class="mod-tile-a" aria-hidden="true">Swap this half<svg viewBox="0 0 12 12"><path d="M2.5 6h7M6.5 3l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`);
   }
   function setHalf(half, c, animate) {
+    if (!half) return;
     const old = $('.mod-tile:not(.is-out)', half);
     const same = old && old.dataset.name === c.name;
     half.classList.toggle('is-swap', c.swap);
@@ -108,8 +109,10 @@
   }
 
   /* ---------- One pulse along the axis: world model, image plane, VLA ---------- */
+  let lastFlow = 0;
   function flow() {
     if (reduced || document.hidden) return;
+    lastFlow = performance.now();
     stage.classList.remove('go');
     void stage.offsetWidth;
     stage.classList.add('go');
@@ -143,7 +146,9 @@
     if (!half) return;
     half.addEventListener('click', () => { if (root.dataset.axis !== axis) set(axis, true); });
     half.addEventListener('keydown', (e) => {
-      if ((e.key === 'Enter' || e.key === ' ') && root.dataset.axis !== axis) { e.preventDefault(); set(axis, true); }
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();                              // a button never scrolls the page on Space
+      if (root.dataset.axis !== axis) set(axis, true);
     });
   });
 
@@ -160,6 +165,6 @@
     if (typeof IntersectionObserver === 'function') {
       new IntersectionObserver(([e]) => { seen = e.isIntersecting; }, { threshold: 0.3 }).observe(stage);
     }
-    setInterval(() => { if (seen) flow(); }, 8000);
+    setInterval(() => { if (seen && performance.now() - lastFlow > 4000) flow(); }, 8000);
   }
 })();

@@ -16,9 +16,9 @@
   if (data.length !== 7) return;
   const NAMES = ['Base world model', '+ Guidance-free inference', '+ DMD2 distillation', '+ LightVAE', '+ Full-graph compilation', '+ Source-only encoding', '+ Selective decoding'];
   const NOTES = [
-    'Post-trained rectified-flow teacher initialized from Cosmos-Predict2.5-2B with classifier-free guidance.',
+    'The post-trained rectified-flow teacher, initialized from Cosmos-Predict2.5-2B, before any acceleration.',
     'Evaluates only the conditional branch, removing one DiT forward pass from every denoising step.',
-    'DMD2 distills the multi-step rectified-flow teacher into a one-step student.',
+    'DMD2 distills the rectified-flow teacher into a few-step student. Rows from this stage onward use one denoising step.',
     'Distills the Wan2.1 tokenizer into a LightVAE on robot observations inside the same DiT latent space.',
     'Compiles the complete student DiT as one static graph for fixed input and conditioning shapes.',
     'Encodes only the source image and zero-pads the remaining latent slots of the fixed DiT layout.',
@@ -39,9 +39,11 @@
   list.appendChild(stageIndicator);
   list.classList.add('has-indicator');
   const stageBtns = [];
+  // WM.rows keys drop their spaces, so the row label of Table 4 is read from the table cell itself.
+  const rowLabels = $$('#tab-accel tbody tr[data-key] td:first-child').map((td) => td.textContent.trim());
   data.forEach((s, i) => {
     const b = el('button', { type: 'button', 'aria-pressed': 'false', 'data-i': i }, `<span>${NAMES[i]}</span><b>${s.latText} ms</b>`);
-    b.title = s.name;
+    if (rowLabels[i] && rowLabels[i].toLowerCase() !== NAMES[i].toLowerCase()) b.title = `Table 4 row: ${rowLabels[i]}`;
     b.addEventListener('click', () => { stopReplay(); goTo(i, 540); });
     list.appendChild(b);
     stageBtns.push(b);
@@ -162,6 +164,7 @@
     moveStageIndicator(idx, !animateStage);
 
     const noteEl = $('#labNote');
+    noteEl.setAttribute('aria-live', replaying ? 'off' : 'polite');
     if (noteEl.textContent !== NOTES[idx]) {
       noteEl.textContent = NOTES[idx];
       if (!reduced && animateStage) {
@@ -177,6 +180,7 @@
       if (!over) fit++;
       b.lastElementChild.textContent = `h = ${h}`;
       b.classList.toggle('over', over);
+      b.setAttribute('aria-label', `d = ${i + 1}, h = ${h}${over ? ', beyond the trained range h ≤ 6' : ''}`);
       b.setAttribute('aria-pressed', String(i + 1 === d));
     });
     $('#labPairsNote').textContent = fit === 4 ? 'All delays fit within h ≤ 6.'
@@ -241,6 +245,7 @@
 
   function stopReplay() {
     replaying = false;
+    $('#labNote').setAttribute('aria-live', 'polite');
     clearTimeout(holdTimer); holdTimer = 0;
     if (cancelTween) { cancelTween(); cancelTween = null; }
   }
@@ -256,7 +261,7 @@
         if (!replaying) return;
         goTo(nextIdx, 620, () => {
           if (replaying && nextIdx < 6) stepNext(nextIdx + 1);
-          else replaying = false;
+          else stopReplay();
         });
       }, nextIdx === 1 ? 840 : 540);
     };
@@ -264,6 +269,7 @@
   }
 
   const replayBtn = $('#labReplay');
+  if (reduced) replayBtn.hidden = true;
   replayBtn.addEventListener('click', () => {
     if (!reduced) {
       replayBtn.classList.remove('spin');
@@ -276,8 +282,8 @@
   const p = pin('lab');
   if (p !== null) {
     const [ps, pd] = p.split(',');
-    stage = Math.max(0, Math.min(6, +ps || 0));
-    d = Math.max(1, Math.min(4, +pd || 1));
+    stage = clamp(Math.round(+ps) || 0, 0, 6);
+    d = clamp(Math.round(+pd) || 1, 1, 4);
     goTo(stage, 0);
   } else {
     goTo(6, 0);

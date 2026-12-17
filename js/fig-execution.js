@@ -262,6 +262,8 @@
   second.setAttribute('aria-label','Second action chunk');
   many('sub sub', second).forEach(index => text(index,'3'));
   find('.ep-columns').append(second);
+  // The crop matrix needs every sheet at its natural size, whatever width and height attributes the markup carries.
+  many('.ep-window img').forEach(img => { img.style.width = img.style.height = 'auto'; });
   const columns = many('.ep-step').map(column), ticks = many('.ep-tick');
   const elapsed = find('.ep-elapsed'), future = find('.ep-future');
   const handoff = find('.ep-handoff'), tracer = find('.ep-tracer');
@@ -303,7 +305,10 @@
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const retry = find('.ep-retry');
-  let wanted=!reduced.matches, visible=false, started=false, buffering=false;
+  // Optional visible play and pause button. It may sit anywhere inside the figure.
+  const control = document.querySelector('#execution-replay .ep-toggle');
+  const saveData = navigator.connection && navigator.connection.saveData;
+  let wanted=!reduced.matches && !saveData, visible=false, started=false, buffering=false;
   let raf=0, token=0, music=null;
   function sound() {
     if (!music) return;
@@ -321,6 +326,10 @@
       raf=0;
     } else if (!raf) raf=requestAnimationFrame(advance);
     root.dataset.playing=String(play);
+    if (control) {
+      control.dataset.state=wanted ? 'playing' : 'paused';
+      control.setAttribute('aria-label',wanted ? 'Pause the animation' : 'Play the animation');
+    }
     sound();
   }
   function advance() {
@@ -368,6 +377,8 @@
     if (e.target!==retry && !String(window.getSelection())) toggle();
   });
   retry.onclick=()=>{retry.hidden=true;present(Math.floor(motion.currentTime/tickMs)%total);};
+  // A button inside the stage already toggles through the click handler above.
+  if (control && !root.contains(control)) control.addEventListener('click',toggle);
   root.addEventListener('keydown',e=>{
     if (e.ctrlKey || e.metaKey || e.altKey || e.target!==root) return;
     if (e.code==='Space' || e.key==='Enter') {e.preventDefault();if(!e.repeat)toggle();}
@@ -390,18 +401,26 @@
     root.style.setProperty('--scale',Math.min(bounds.width/1920,bounds.height/1080));
   }
   resize();
-  new ResizeObserver(resize).observe(root);
-  new IntersectionObserver(([entry],io)=>{
-    if (!entry.isIntersecting) return;
-    io.disconnect();
-    started=true;
+  if ('ResizeObserver' in window) new ResizeObserver(resize).observe(root);
+  else window.addEventListener('resize',resize);
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver((entries,io)=>{
+      if (!entries.some(entry=>entry.isIntersecting)) return;
+      io.disconnect();
+      started=true;
+      present(0);
+      sync();
+    },{rootMargin:'500px 0px'}).observe(root);
+    new IntersectionObserver(entries=>{
+      const entry=entries[entries.length-1];
+      visible=entry.isIntersecting && entry.intersectionRatio>.15;
+      sync();
+    },{threshold:[0,.16]}).observe(root);
+  } else {
+    started=visible=true;
     present(0);
     sync();
-  },{rootMargin:'500px 0px'}).observe(root);
-  new IntersectionObserver(([entry])=>{
-    visible=entry.isIntersecting && entry.intersectionRatio>.15;
-    sync();
-  },{threshold:[0,.16]}).observe(root);
-  reduced.addEventListener('change',()=>{wanted=!reduced.matches;sync();});
+  }
+  if (reduced.addEventListener) reduced.addEventListener('change',()=>{wanted=!reduced.matches && !saveData;sync();});
   document.addEventListener('visibilitychange',sync);
 })();
