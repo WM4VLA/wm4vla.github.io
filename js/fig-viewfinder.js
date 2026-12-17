@@ -1,64 +1,32 @@
-// Chapter 1. Dual optical viewfinder: the frame the VLA plans from beside the scene at execution time,
-// using the real Franka Research 3 camera frames of the four hardware rollouts, paired with a 60fps
-// optical alignment strip and spring-sliding segmented control.
+// Both cameras share a single video timebase. Each pane displays one half of a decoded frame.
 (function () {
-  const { $, $$, el, row, onVisible, pin, reduced, clamp, smoothstep, enhanceSeg } = window.WM;
+  const { $, $$, el, row, pin, smoothstep, enhanceSeg, clipPlayer, clipAsset } = window.WM;
   const card = $('#vf');
   if (!card) return;
-  const DIR = 'assets/img/frames/';
-  const M = (v, sub) => `<span class="m">${v}<sub>${sub}</sub></span>`;
-  const MODES = {
-    sync: {
-      file: 'sync', n: 5, rec: '0|Sync', L: (k) => k, R: (k) => k + 1, look: () => 'live',
-      tag: () => `${M('o', 't')} · captured · stalled`,
-      strip: 'Robot stalls during inference', arc: '',
-      out: ['Stalled · scene keeps moving', 'Stalled · scene keeps moving', 'Stalled · scene keeps moving', 'Stalled · ball passes'], tone: 'bad',
-      verdict: 'Sync uses a fresh observation, yet pauses during inference while the ball keeps moving.',
-    },
-    async: {
-      file: 'async', n: 4, rec: '0|NaiveAsync', L: (k) => Math.max(1, k - 1), R: (k) => k, look: (k) => (k > 1 ? 'stale' : 'live'),
-      tag: (k) => (k > 1 ? `${M('o', 't−d')} · stale frame` : `${M('o', '0')} · first frame`),
-      strip: 'Continuous motion on a stale observation', arc: 'planned from a stale observation',
-      out: ['First chunk · no gap yet', 'Scene has moved on', 'Scene has moved on', 'Stale target · grasps behind'], tone: 'bad',
-      verdict: 'Naive Async removes stalls, yet both the observation and initial actions are already stale when execution resumes.',
-    },
-    rtc: {
-      file: 'rtc', n: 4, rec: '0|RTC', L: (k) => Math.max(1, k - 1), R: (k) => k, look: (k) => (k > 1 ? 'stale' : 'live'),
-      tag: (k) => (k > 1 ? `${M('o', 't−d')} · stale frame` : `${M('o', '0')} · first frame`),
-      strip: 'Aligned action boundary, stale observation', arc: 'committed prefix known, observation stale',
-      out: ['First chunk · no gap yet', 'Smooth boundary · stale view', 'Smooth boundary · stale view', 'Stale target · grasps behind'], tone: 'bad',
-      verdict: 'RTC aligns the action boundary to committed actions, yet still lacks a fresh visual observation at execution time.',
-    },
-    wm: {
-      file: 'wm', n: 5, rec: '0|WM4VLA', L: (k) => k, R: (k) => k, look: () => 'forecast',
-      tag: () => `${M('ô', 't')} · 31.3 ms forecast`,
-      strip: 'World-model forecasting precedes VLA inference', arc: 'forecast ô at horizon h',
-      out: ['Aligned at chunk start', 'Aligned approach', 'Aligned grasp', 'Aligned catch · lifts cleanly'], tone: 'good',
-      verdict: 'WM4VLA forecasts both camera views at the next chunk boundary and pairs them with the propagated robot state.',
-    },
+  const plans = {
+    sync:  { marks: [0, 4.6, 8.8, 14.8], note: 'The arm pauses between action chunks while the ball keeps moving.' },
+    async: { marks: [0, 3.5, 6.8, 9.9], note: 'The arm keeps moving, but the ball slips past the fingertips.' },
+    rtc:   { marks: [0, 4.2, 8.4, 13.6], note: 'The gripper closes and lifts while the ball stays on the conveyor.' },
+    wm:    { marks: [0, 209/30, 391/30, 581/30], note: 'The gripper lifts the ball off the conveyor and releases it into the bowl.' },
   };
-
-  const STEPS = 4, DWELL = 2250;
-  const scrL = $('#vfL'), scrR = $('#vfR'), strip = $('#vfStrip'), play = $('#vfPlay');
-  const segEl = $('.vf-bar .seg', card);
-  const modeBtns = $$('.vf-bar [data-mode]', card), stepBtns = $$('.vf-steps [data-step]', card);
-  const seg = enhanceSeg(segEl, () => modeBtns.find((b) => b.getAttribute('aria-pressed') === 'true'));
-
-  // Inject subtle continuous step progress hairline above the footer.
-  const prog = el('div', { class: 'vf-progress', 'aria-hidden': 'true' });
-  const progFill = el('span');
-  prog.appendChild(progFill);
-  const foot = $('.vf-foot', card);
-  if (foot) card.insertBefore(prog, foot);
-
-  // Inject HiDPI optical FX canvas onto the alignment strip for live 60fps photon & motion pulses.
+  const methods = {
+    sync: ['Sync', 'Robot stalls during inference', ''],
+    async: ['NaiveAsync', 'Continuous motion on a stale observation', 'planned from a stale observation'],
+    rtc: ['RTC', 'Aligned action boundary, stale observation', 'committed prefix known, observation stale'],
+    wm: ['WM4VLA', 'World-model forecasting precedes VLA inference', 'Forecast at t']
+  };
+  const strip = $('#vfStrip'), controls = $('#vfPair'), video = $('video', controls);
+  const screens = [$('#vfL'), $('#vfR')];
+  const panels = screens.map(s => $('canvas',s));
+  const modes = $$('.vf-bar button[data-mode]',card), buttons = $$('.vf-steps [data-step]',card);
+  const seg = enhanceSeg($('.vf-bar .seg',card), () => modes.find(b => b.getAttribute('aria-pressed') === 'true'));
+  const leftMeta = $('#vfLMeta'), rightMeta = $('#vfRMeta');
+  let mode, stage = -1, generation = 0, fxClock = 0;
   const track = $('.as-track', strip);
   const fxCanvas = el('canvas', { class: 'as-fx', 'aria-hidden': 'true' });
   if (track) track.appendChild(fxCanvas);
   const ctx = fxCanvas.getContext ? fxCanvas.getContext('2d') : null;
 
-  let mode = 'wm', step = 1, playing = false, loaded = false;
-  let visible = false, fxRaf = 0, fxLast = 0, fxClock = 0.25, dwellMs = 0;
   let cW = 0, cH = 0, dpr = 1;
 
   function resizeFx() {
@@ -84,50 +52,7 @@
     const t = fxClock;
 
     if (mode === 'wm') {
-      // Luminous Horizon Blue photon comet arcing cleanly from observation time to execution boundary.
-      const cycle = (t * 0.56) % 1;
-      const u = smoothstep(cycle / 0.66);
-      const alive = cycle < 0.74 ? Math.min(1, cycle / 0.06, (0.74 - cycle) / 0.1) : 0;
-      const yBase = 39, yCtrl = -22, xMid = (xObs + xExec) * 0.5;
-      if (alive > 0.01) {
-        ctx.lineCap = 'round';
-        const N = 18, tail = 0.32;
-        for (let i = 0; i < N; i++) {
-          const a = Math.max(0, u - tail * (1 - i / N));
-          const b = Math.max(0, u - tail * (1 - (i + 1) / N));
-          if (b <= a) continue;
-          const [x1, y1] = quadPt(xObs, yBase, xMid, yCtrl, xExec, yBase, a);
-          const [x2, y2] = quadPt(xObs, yBase, xMid, yCtrl, xExec, yBase, b);
-          const w = (i + 1) / N;
-          ctx.strokeStyle = `rgba(0, 113, 227, ${(0.72 * w * w * alive).toFixed(3)})`;
-          ctx.lineWidth = 1.4 + 2.2 * w;
-          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-        }
-        const [hx, hy] = quadPt(xObs, yBase, xMid, yCtrl, xExec, yBase, u);
-        const g = ctx.createRadialGradient(hx, hy, 0, hx, hy, 11);
-        g.addColorStop(0, `rgba(255, 255, 255, ${(0.95 * alive).toFixed(3)})`);
-        g.addColorStop(0.32, `rgba(0, 113, 227, ${(0.85 * alive).toFixed(3)})`);
-        g.addColorStop(1, 'rgba(0, 113, 227, 0)');
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(hx, hy, 11, 0, Math.PI * 2); ctx.fill();
-      }
-      // Crisp landing ripple ring at the execution boundary dot.
-      if (cycle > 0.60 && cycle < 0.98) {
-        const lf = (cycle - 0.60) / 0.38;
-        const alpha = Math.sin(lf * Math.PI) * 0.55;
-        ctx.strokeStyle = `rgba(0, 113, 227, ${alpha.toFixed(3)})`;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.arc(xExec, yRail, 6 + 14 * smoothstep(lf), 0, Math.PI * 2); ctx.stroke();
-      }
-      // Smooth laminar blue wave gliding continuously along the robot-motion rail.
-      const rx = ((t * 0.32) % 1) * cW;
-      const rg = ctx.createLinearGradient(rx - 52, yRail, rx + 52, yRail);
-      rg.addColorStop(0, 'rgba(0, 113, 227, 0)');
-      rg.addColorStop(0.5, 'rgba(0, 113, 227, 0.72)');
-      rg.addColorStop(1, 'rgba(0, 113, 227, 0)');
-      ctx.strokeStyle = rg;
-      ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(Math.max(0, rx - 52), yRail); ctx.lineTo(Math.min(cW, rx + 52), yRail); ctx.stroke();
+      drawWM();
     } else if (mode === 'sync') {
       // Robot pauses at observation time while a warm terracotta stall ring pulses at xObs.
       const pulse = (t * 0.72) % 1;
@@ -166,149 +91,258 @@
       ctx.beginPath(); ctx.moveTo(Math.max(0, rx - 44), yRail); ctx.lineTo(Math.min(cW, rx + 44), yRail); ctx.stroke();
     }
   }
-
-  function paintProgress(frac) {
-    const overall = clamp(((step - 1) + frac) / STEPS);
-    progFill.style.transform = `scaleX(${overall.toFixed(4)})`;
-  }
-
-  function tickLoop(now) {
-    const dt = fxLast ? Math.min(now - fxLast, 64) : 0;
-    fxLast = now;
-    if (!document.hidden) {
-      fxClock += dt / 1000;
-      drawFx();
-      if (playing) {
-        dwellMs += dt;
-        paintProgress(clamp(dwellMs / DWELL));
-        if (dwellMs >= DWELL) {
-          dwellMs = 0;
-          if (step >= STEPS) {
-            stop();
-            paintProgress(1);
-          } else {
-            step++;
-            render(true);
-          }
-        }
-      }
+  // One row per handoff in wm.mp4. Both cameras share the same 30 fps clock.
+  // [input frame, target frame, frames per slow-motion step, hold length]
+  const edits = [
+    [3, 15, 2, 4],
+    [27, 39, 2, 4],
+    [51, 63, 2, 4],
+    [75, 87, 2, 4],
+    [99, 111, 2, 4],
+    [123, 135, 2, 4],
+    [147, 159, 2, 4],
+    [169, 182, 2, 4],
+    [193, 205, 3, 8],
+    [219, 231, 3, 8],
+    [243, 255, 3, 8],
+    [267, 279, 2, 4],
+    [291, 303, 2, 4],
+    [315, 327, 3, 8],
+    [337, 349, 3, 8],
+    [361, 373, 2, 4],
+    [385, 397, 2, 4],
+    [410, 423, 2, 4],
+    [433, 445, 2, 4],
+    [457, 469, 2, 4],
+  ];
+  // Recover the recording clock from the edit, so the camera and forecast
+  // timestamps stay comparable while the playback scrubber tracks the MP4.
+  const originalFrames = [];
+  function appendUntil(stop, copies) {
+    const first = originalFrames.length ? originalFrames[originalFrames.length-1]+1 : 0;
+    for (let f=first; f<stop; f++) {
+      for (let i=0; i<copies; i++) originalFrames.push(f);
     }
-    if ((visible || playing) && !reduced && !document.hidden) {
-      fxRaf = requestAnimationFrame(tickLoop);
-    } else {
-      fxRaf = 0;
+  }
+  const cues = edits.map(([source, target, copies, hold]) => {
+    appendUntil(source, 1);
+    const wm = originalFrames.length;
+    appendUntil(target, copies);
+    const landing = originalFrames.length;
+    appendUntil(target+1, hold);
+    // Illustrative planning begins after three source frames. Fade out
+    // across the first three frames after the hold.
+    return {source, target, wm, vla:wm+3*copies, landing, end:originalFrames.length+3};
+  });
+  appendUntil(484, 1);
+  function inspectAtPlayhead(){
+    if (mode!=='wm') return;
+    player.freeze();
+    selectedView=0;
+    inspecting=cue>=0 ? cue : cues.reduce((a,c,i)=>Math.abs(c.landing-activeFrame)<Math.abs(cues[a].landing-activeFrame)?i:a,0);
+    renderCompare();
+    compare.showModal();
+  }
+  const tileW = 544, tileH = 392;
+  const previews = $$('.vf-ahead', controls);
+  const compare = $('#vfCompare', controls);
+  const roles = ['front','wrist'];
+  const maps = {};
+  let cue = -1, activeFrame = 0, inspecting = -1, selectedView = 0;
+  function getMap(kind,view) {
+    const id = kind + '-' + roles[view];
+    if (!maps[id]) {
+      const sheet = new Image();
+      maps[id] = sheet;
+      sheet.onload = () => {
+        if (mode==='wm' && kind==='prediction') paintCues(activeFrame, true);
+        if (compare.open) renderCompare();
+      };
+      sheet.onerror = () => {
+        if (compare.open) $('#vfDetailTime').textContent='Frame unavailable';
+      };
+      sheet.src = clipAsset(id+'.webp');
     }
+    return maps[id];
   }
-
-  function syncLoop() {
-    const run = (visible || playing) && !reduced && !document.hidden;
-    if (run && !fxRaf) { fxLast = 0; fxRaf = requestAnimationFrame(tickLoop); }
-    else if (!run && fxRaf) { cancelAnimationFrame(fxRaf); fxRaf = 0; }
+  function paintTile(canvas,sheet,index) {
+    if (!sheet.naturalWidth) return false;
+    canvas.getContext('2d',{alpha:false}).drawImage(sheet,
+      (index%4)*tileW, Math.floor(index/4)*tileH,tileW,tileH,0,0,tileW,tileH);
+    return true;
   }
-
-  function swap(screen, src) {
-    const imgs = $$('img', screen), cur = imgs.find((i) => !i.classList.contains('out')), nxt = imgs.find((i) => i !== cur);
-    if (cur.getAttribute('src') === src) return;
-    const show = () => {
-      nxt.classList.remove('out');
-      cur.classList.add('out');
-      nxt.alt = cur.alt; nxt.removeAttribute('aria-hidden');
-      cur.alt = ''; cur.setAttribute('aria-hidden', 'true');
-    };
-    nxt.onload = show; nxt.onerror = show;
-    nxt.src = src;
-    if (nxt.complete && nxt.naturalWidth) { nxt.onload = null; show(); }
-  }
-
-  function render(animateSeg) {
-    const m = MODES[mode], l = m.L(step), r = m.R(step);
-    const modeChanged = card.dataset.mode !== mode;
-    card.dataset.mode = mode; strip.dataset.mode = mode;
-    modeBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
-    seg.sync(!animateSeg);
-    stepBtns.forEach((b) => {
-      if (+b.dataset.step === step) b.setAttribute('aria-current', 'step');
-      else b.removeAttribute('aria-current');
+  const clamp01=x=>Math.min(1,Math.max(0,x));
+  const phaseName={run:'Executing',wm:'WM forecasting',vla:'VLA planning',handoff:'Action handoff'};
+  let progress=0, arcProgress=0, pointX=0, landing=0, sourceFrame=0;
+  function paintCues(frame,force=false) {
+    if (mode!=='wm') {
+      previews.forEach(b=>b.hidden=true);
+      cue=-1;
+      delete strip.dataset.phase;
+      delete card.dataset.phase;
+      return;
+    }
+    activeFrame=frame;
+    sourceFrame=originalFrames[frame];
+    const next=cues.findIndex(c=>frame<c.end);
+    const c=cues[next];
+    const startOfGap=next>0?cues[next-1].end:0;
+    const phase=(!c || frame<c.wm)?'run':frame<c.vla?'wm':frame<c.landing?'vla':'handoff';
+    const index=(phase==='vla'||phase==='handoff')?next:-1;
+    const changed=index!==cue;
+    cue=index;
+    strip.dataset.phase=card.dataset.phase=phase;
+    const header=phaseName[phase];
+    if ($('#vfStripK').textContent!==header) $('#vfStripK').textContent=header;
+    progress=phase==='wm'?(frame-c.wm)/(c.vla-c.wm):phase==='vla'?(frame-c.vla)/(c.landing-c.vla):0;
+    arcProgress=phase==='wm'?progress*.27:phase==='vla' ? .27+progress*.73:phase==='handoff'?1:0;
+    landing=phase==='handoff'?(frame-c.landing)/(c.end-c.landing):0;
+    if (!c) pointX=.72+.28*clamp01((frame-cues[cues.length-1].end+3)/(originalFrames.length-cues[cues.length-1].end+3));
+    else if(phase==='run') pointX=.22*clamp01((frame-startOfGap)/(c.wm-startOfGap));
+    else pointX=.22+arcProgress*.50;
+    strip.style.setProperty('--wmDone', (phase==='wm'?progress*100:phase==='run'?0:100)+'%');
+    strip.style.setProperty('--vlaDone', (phase==='vla'?progress*100:phase==='handoff'?100:0)+'%');
+    if (index<0) {previews.forEach(b=>b.hidden=true);return}
+    const time=(c.target/30).toFixed(2)+' s';
+    const opacity=reducedMotion?1:Math.min(.52+.24*(frame-c.vla),1,clamp01((c.end-frame)/4));
+    previews.forEach((button,view)=>{
+      button.style.opacity=opacity;
+      button.style.transform='translateY('+((1-opacity)*-7)+'px)';
+      $('i',button).style.transform='scaleX('+(phase==='handoff'?1:progress)+')';
+      if (!changed && !force) return;
+      button.hidden=!paintTile($('canvas',button),getMap('prediction',view),index);
+      button.dataset.request=String(index+1);
+      $('b',button).textContent=time;
+      button.setAttribute('aria-label','Compare '+roles[view]+' forecast with recording at '+time);
     });
-    swap(scrL, `${DIR}${m.file}_${l}.webp`);
-    swap(scrR, `${DIR}${m.file}_${r}.webp`);
-    scrL.dataset.look = m.look(step);
-    $('#vfLTag').innerHTML = m.tag(step);
-    $('#vfLMeta').textContent = `Frame ${l} of ${m.n}`;
-    $('#vfRMeta').textContent = `Frame ${r} of ${m.n}`;
-    const out = $('#vfRTag'), final = step === STEPS;
-    out.dataset.tone = mode === 'wm' ? 'good' : final ? 'bad' : 'idle';
-    out.lastElementChild.textContent = m.out[step - 1];
-    $('#vfStripK').textContent = m.strip;
-    $('#vfArc').textContent = m.arc;
-    const verdict = $('#vfVerdict');
-    if (verdict.textContent !== m.verdict) {
-      verdict.textContent = m.verdict;
-      if (!reduced && modeChanged) {
-        verdict.classList.remove('vf-fade');
-        void verdict.offsetWidth;
-        verdict.classList.add('vf-fade');
+  }
+  const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function drawWM() {
+    const x=cW*pointX, y=79, radius=5;
+    const hit=strip.dataset.phase==='handoff';
+    ctx.fillStyle=hit?'#00836d':'#0071e3';
+    ctx.beginPath();ctx.arc(x,y,radius+1,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
+    if(hit){
+      ctx.beginPath();ctx.arc(x,y,7+9*landing,0,Math.PI*2);
+      ctx.strokeStyle='rgba(0,131,109,'+(1-landing)+')';ctx.stroke();
+    }
+    if(arcProgress>0 && arcProgress<1){
+      const angle=Math.PI*(1-arcProgress);
+      const px=cW*(.47+.25*Math.cos(angle)), py=38-30*Math.sin(angle);
+      if(arcProgress<.36 || arcProgress>.64){
+        ctx.fillStyle='#0071e3';ctx.beginPath();ctx.arc(px,py,4,0,Math.PI*2);ctx.fill();
       }
     }
-    const rec = row('tab-real', m.rec);
-    if (rec) $('#vfRec').textContent = `${(rec.text[0].match(/\d+\/\d+/) || [''])[0]} · ${rec.text[1]} s`;
-    const scan = $('.vf-scan', scrL);
-    scan.classList.remove('go');
-    if (mode === 'wm' && !reduced) { void scan.offsetWidth; scan.classList.add('go'); }
-    if (!playing) paintProgress(step === STEPS ? 1 : 0);
+  }
+  function renderCompare() {
+    const target=cues[inspecting].target;
+    $('#vfForecastSource').textContent='WM forecast from '+(cues[inspecting].source/30).toFixed(2)+' s';
+    const title=selectedView===0 ? 'Front camera' : 'Wrist camera';
+    $('#vfDetailTime').textContent=title+'  ·  '+(target/30).toFixed(2)+' s';
+    $('#vfDetailIndex').textContent=(inspecting+1)+' / '+cues.length;
+    $('#vfPrev').disabled=inspecting===0;
+    $('#vfNext').disabled=inspecting===cues.length-1;
+    $$('#vfCompare [data-camera]').forEach((button,i)=>button.setAttribute('aria-pressed',String(i===selectedView)));
+    const canvases=$$('canvas',compare);
+    ['prediction','reference'].forEach((kind,i)=>{
+      const tile=canvases[i];
+      tile.style.visibility=paintTile(tile,getMap(kind,selectedView),inspecting)?'visible':'hidden';
+    });
+  }
+  function stepDetail(delta) {
+    inspecting=Math.max(0,Math.min(cues.length-1,inspecting+delta));
+    renderCompare();
+  }
+  previews.forEach((button,view)=>button.addEventListener('click',ev=>{
+    ev.stopPropagation();
+    if (cue<0 || mode!=='wm') return;
+    player.freeze();
+    selectedView=view;
+    inspecting=cue;
+    renderCompare();
+    compare.showModal();
+  }));
+  $$('#vfCompare [data-camera]').forEach((button,i)=>button.onclick=()=>{
+    selectedView=i;renderCompare();
+  });
+  $('#vfPrev').onclick=()=>stepDetail(-1);
+  $('#vfNext').onclick=()=>stepDetail(1);
+  $('#vfClose').onclick=()=>compare.close();
+  compare.addEventListener('click',ev=>{if(ev.target===compare) compare.close()});
+  compare.addEventListener('keydown',ev=>{
+    if (ev.key==='ArrowLeft'||ev.key==='ArrowRight') {
+      ev.preventDefault();stepDetail(ev.key==='ArrowLeft'?-1:1);
+    }
+  });
+
+  function drawPair(src) {
+    const w = (src.videoWidth || src.naturalWidth) / 2, h = src.videoHeight || src.naturalHeight;
+    if (!w || !h) return;
+    panels.forEach((canvas,i) => {
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      canvas.getContext('2d',{alpha:false}).drawImage(src,w*i,0,w,h,0,0,w,h);
+    });
+  }
+  function position(t) {
+    paintCues(Math.min(originalFrames.length-1,Math.max(0,Math.floor(t*30+.002))));
+    const plan = plans[mode];
+    const i = plan.marks.reduce((last,mark,j) => t + .001 >= mark ? j : last, 0);
+    if (i !== stage) {
+      stage = i;
+      buttons.forEach((b,j) => {
+        if (i===j) b.setAttribute('aria-current','step');
+        else b.removeAttribute('aria-current');
+      });
+    }
+    leftMeta.textContent = rightMeta.textContent = mode==='wm' ? (sourceFrame/30).toFixed(2)+' s' : t.toFixed(1) + ' s';
+    // The schedule is an explanatory animation that follows the playhead.
+    fxClock = t + .23;
     drawFx();
   }
-
-  function stop() {
-    playing = false; dwellMs = 0;
-    play.dataset.state = 'paused';
-    play.setAttribute('aria-label', 'Play the step sequence');
-    syncLoop();
+  const player = clipPlayer(controls,1,t=>{
+    if (!mode || video.readyState < 2 || video.seeking) return;
+    drawPair(video);
+    position(t);
+  });
+  function setMode(next, initial=false) {
+    if (!plans[next] || next===mode) return;
+    mode=next;
+    const mine = ++generation, plan = plans[mode];
+    card.dataset.mode=strip.dataset.mode=mode;
+    modes.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+    seg.sync(initial);
+    const [method,title,arc] = methods[mode], rec = row('tab-real','0|'+method);
+    if (rec) $('#vfRec').textContent = (rec.text[0].match(/\d+\/\d+/)||[''])[0] + ' · ' + rec.text[1] + ' s';
+    $('#vfStripK').textContent=title;
+    $('#vfArc').textContent=arc;
+    $('#vfVerdict').textContent=plan.note;
+    const source=$('#vfSource');
+    source.textContent=mode==='wm' ? '' : 'Synchronized views · 30 fps';
+    if(mode==='wm'){
+      const inspect=el('button',{type:'button',id:'vfInspect','aria-haspopup':'dialog'},'Compare frames ↗');
+      inspect.onclick=inspectAtPlayhead;
+      source.appendChild(inspect);
+      roles.forEach((_,view)=>getMap('prediction',view));
+    }
+    panels[0].setAttribute('aria-label', 'Front camera recording');
+    panels[1].setAttribute('aria-label', 'Wrist camera recording');
+    const image = new Image();
+    image.onload = () => { if (generation===mine && video.readyState<2) drawPair(image); };
+    image.src = clipAsset(mode+'.webp');
+    player.load(mode);
+    position(0);
   }
-  function start() {
-    if (step >= STEPS) { step = 1; render(true); }
-    playing = true; dwellMs = 0;
-    play.dataset.state = 'playing';
-    play.setAttribute('aria-label', 'Pause the step sequence');
-    paintProgress(0);
-    syncLoop();
+  function jump(index) {
+    player.seek(plans[mode].marks[index]);
   }
-  function preload() {
-    if (loaded) return; loaded = true;
-    Object.values(MODES).forEach((m) => {
-      for (let i = 1; i <= m.n; i++) { const im = new Image(); im.src = `${DIR}${m.file}_${i}.webp`; }
-    });
-  }
-
-  modeBtns.forEach((b) => b.addEventListener('click', () => {
-    preload(); mode = b.dataset.mode; dwellMs = 0;
-    if (reduced) { stop(); step = STEPS; render(false); }
-    else { step = 1; render(true); start(); }
-  }));
-  stepBtns.forEach((b) => b.addEventListener('click', () => {
-    preload(); stop(); step = +b.dataset.step; render(true);
-    paintProgress(step === STEPS ? 1 : 0);
-  }));
-  play.addEventListener('click', () => { preload(); if (playing) stop(); else start(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && playing) stop(); syncLoop(); });
-
-  if (typeof IntersectionObserver === 'function') {
-    new IntersectionObserver(([e]) => { visible = e.isIntersecting; syncLoop(); }, { threshold: 0.05 }).observe(card);
-  }
-  let roRaf = 0;
-  const qResize = () => { if (!roRaf) roRaf = requestAnimationFrame(() => { roRaf = 0; resizeFx(); }); };
-  if (typeof ResizeObserver === 'function' && track) new ResizeObserver(qResize).observe(track);
-  else addEventListener('resize', qResize, { passive: true });
+  modes.forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+  buttons.forEach((b,i)=>b.addEventListener('click',()=>jump(i)));
+  if ('ResizeObserver' in window) new ResizeObserver(resizeFx).observe(track);
+  else window.addEventListener('resize', resizeFx);
+  const pinned = pin('vf');
+  const [first, k] = (pinned||'wm,1').split(',');
+  setMode(plans[first] ? first : 'wm',true);
+  if (pinned) { player.freeze(); jump(Math.max(0,Math.min(3,(Number(k)||1)-1))); }
   resizeFx();
-
-  const p = pin('vf');
-  if (p) {
-    const [pm, pk] = p.split(',');
-    if (MODES[pm]) mode = pm;
-    step = Math.max(1, Math.min(STEPS, +pk || 1));
-    render(false);
-  } else {
-    render(false);
-    onVisible(card, () => { preload(); if (reduced) { step = STEPS; render(false); } else start(); });
-  }
 })();

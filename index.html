@@ -13,7 +13,7 @@
   <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg" />
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/manrope-latin-wght.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="assets/fonts/inter-latin-wght.woff2" crossorigin />
-  <link rel="preload" as="image" href="assets/img/hero-cover.webp" fetchpriority="high" />
+  <link rel="preload" as="image" href="assets/video/tennis.webp" fetchpriority="high" />
   <link rel="stylesheet" href="css/styles.css" />
   <script>document.documentElement.classList.add('js');</script>
 </head>
@@ -78,11 +78,12 @@
   </header>
 
   <main id="main">
-    <!-- Hero: the dark-studio photograph as a full-bleed cover with the pixel-registered optical overlay. -->
-    <header class="hero" id="top" data-motion="playing">
+    <!-- Hero: recorded tennis pick-and-place. -->
+    <header class="hero" id="top" data-motion="paused">
       <div class="hero-media" aria-hidden="true">
-        <img class="hero-img" src="assets/img/hero-cover.webp" width="1920" height="1080" alt="" fetchpriority="high" decoding="async" />
-        <canvas class="hero-canvas" id="heroCanvas"></canvas>
+        <video class="hero-video" id="heroVideo" width="2016" height="1440"
+               muted loop playsinline preload="none" poster="assets/video/tennis.webp"
+               data-large="assets/video/tennis.mp4" data-small="assets/video/tennis-small.mp4"></video>
       </div>
       <div class="hero-shade" aria-hidden="true"></div>
       <div class="hero-head">
@@ -162,7 +163,7 @@
         <p class="affil-notes"><span>* Equal contribution</span><span>† Corresponding authors</span></p>
         </div>
       </div>
-      <button class="hero-toggle" type="button" id="heroToggle" aria-label="Pause the cover animation">
+      <button class="hero-toggle" type="button" id="heroToggle" aria-label="Play the cover video" aria-controls="heroVideo" hidden>
         <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.8v12.4a.8.8 0 0 0 1.2.7l9.8-6.2a.8.8 0 0 0 0-1.4L9.7 5.1a.8.8 0 0 0-1.2.7Z" fill="currentColor"/></svg>
         <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="3.8" height="14" rx="1" fill="currentColor"/><rect x="13.7" y="5" width="3.8" height="14" rx="1" fill="currentColor"/></svg>
       </button>
@@ -198,7 +199,7 @@
         <header class="head rv">
           <p class="eyebrow"><b>Chapter 1</b>Observation-Execution Misalignment</p>
           <h2 class="h2" id="vg-title">Continuous motion does not fix stale perception.</h2>
-          <p class="lede">Four real-world conveyor-picking rollouts on a Franka Research&nbsp;3 compare the planning observation passed to the VLA against the physical scene at execution time.</p>
+          <p class="lede">Watch a Franka Research&nbsp;3 reach for a moving tennis ball. The front and wrist cameras show the same moment from two angles.</p>
         </header>
 
         <div class="card vf-card rv" id="vf" data-mode="wm">
@@ -209,32 +210,85 @@
               <button type="button" data-mode="rtc" aria-pressed="false">RTC</button>
               <button type="button" class="accent" data-mode="wm" aria-pressed="true">WM4VLA</button>
             </div>
-            <p class="vf-rec"><span>Real-world result</span><b id="vfRec">31/50 · 18.04 s</b></p>
+            <p class="vf-rec"><span>Paper result</span><b id="vfRec">31/50 · 18.04 s</b></p>
           </div>
 
-          <div class="vf-stage">
-            <figure class="vf">
-              <figcaption><span>Planning observation</span>Visual input passed to the VLA</figcaption>
-              <div class="vf-screen" id="vfL" data-look="forecast">
-                <img src="assets/img/frames/wm_1.webp" width="496" height="358" alt="Camera frame the VLA plans from" decoding="async" />
-                <img class="out" src="assets/img/frames/wm_1.webp" width="496" height="358" alt="" aria-hidden="true" decoding="async" />
-                <span class="vf-scan" aria-hidden="true"></span>
-                <i class="rt tl"></i><i class="rt tr"></i><i class="rt bl"></i><i class="rt br"></i><i class="rt cx"></i>
-                <span class="vf-pill tag" id="vfLTag"><span class="m">ô<sub>t</sub></span> · 31.3 ms forecast</span>
-                <span class="vf-pill meta" id="vfLMeta">Frame 1 of 5</span>
-              </div>
-            </figure>
-            <figure class="vf">
-              <figcaption><span>Execution time</span>Physical scene when actions execute</figcaption>
-              <div class="vf-screen" id="vfR" data-look="live">
-                <img src="assets/img/frames/wm_1.webp" width="496" height="358" alt="Camera frame of the scene at execution time" decoding="async" />
-                <img class="out" src="assets/img/frames/wm_1.webp" width="496" height="358" alt="" aria-hidden="true" decoding="async" />
-                <i class="rt tl"></i><i class="rt tr"></i><i class="rt bl"></i><i class="rt br"></i>
-                <span class="vf-pill tag"><span class="m">o<sub>t</sub></span> · execution step</span>
-                <span class="vf-pill out" id="vfRTag" data-tone="good"><i></i><span>Aligned at chunk start</span></span>
-                <span class="vf-pill meta" id="vfRMeta">Frame 1 of 5</span>
-              </div>
-            </figure>
+          <div class="film vf-pair" id="vfPair">
+            <video class="film-stream" muted playsinline loop preload="none" aria-hidden="true"></video>
+            <div class="vf-stage film-surface">
+              <figure class="vf">
+                <figcaption><b>Front camera</b><span id="vfLMeta">0.0 s</span></figcaption>
+                <div class="vf-screen" id="vfL">
+                  <canvas role="img" width="832" height="600"></canvas>
+                  <button type="button" hidden class="vf-ahead" title="Compare forecast with recording" aria-haspopup="dialog">
+                    <span>WM <b></b></span>
+                    <canvas width="544" height="392" aria-hidden="true"></canvas>
+                    <i aria-hidden="true"></i>
+                  </button>
+                  <i class="rt tl"></i><i class="rt tr"></i><i class="rt bl"></i><i class="rt br"></i>
+                </div>
+              </figure>
+              <figure class="vf">
+                <figcaption><b>Wrist camera</b><span id="vfRMeta">0.0 s</span></figcaption>
+                <div class="vf-screen" id="vfR">
+                  <canvas role="img" width="832" height="600"></canvas>
+                  <button type="button" hidden class="vf-ahead" title="Compare forecast with recording" aria-haspopup="dialog">
+                    <span>WM <b></b></span>
+                    <canvas width="544" height="392" aria-hidden="true"></canvas>
+                    <i aria-hidden="true"></i>
+                  </button>
+                  <i class="rt tl"></i><i class="rt tr"></i><i class="rt bl"></i><i class="rt br"></i>
+                </div>
+              </figure>
+            </div>
+            <div class="film-controls" role="group" aria-label="Paired video playback">
+              <button class="icon-btn film-toggle" type="button" id="vfPlay" data-state="paused" aria-label="Play both views">
+                <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.8v12.4a.8.8 0 0 0 1.2.7l9.8-6.2a.8.8 0 0 0 0-1.4L9.7 5.1a.8.8 0 0 0-1.2.7Z" fill="currentColor"/></svg>
+                <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="3.8" height="14" rx="1" fill="currentColor"/><rect x="13.7" y="5" width="3.8" height="14" rx="1" fill="currentColor"/></svg>
+              </button>
+              <div class="vf-steps">
+              <ol aria-label="Rollout step">
+                <li><button type="button" data-step="1" aria-current="step"><span>Step </span><b>1</b></button></li>
+                <li><button type="button" data-step="2"><span>Step </span><b>2</b></button></li>
+                <li><button type="button" data-step="3"><span>Step </span><b>3</b></button></li>
+                <li><button type="button" data-step="4"><span>Step </span><b>4</b></button></li>
+              </ol>
+            </div>
+              <span class="film-time">0:00 / 0:00</span>
+              <input class="film-position" type="range" min="0" max="1000" value="0" aria-label="Seek within rollout"/>
+              <select class="film-speed" aria-label="Paired video playback speed">
+                <option value="0.25">0.25×</option>
+                <option value="0.5">0.5×</option>
+                <option value="1">1×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2×</option>
+              </select>
+              <button type="button" class="film-expand icon-btn" aria-label="Full screen">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M9 21H3v-6m12 6h6v-6"/></svg>
+              </button>
+            </div>
+            <dialog id="vfCompare" aria-labelledby="vfDetailTime">
+              <article>
+                <header>
+                  <h3 id="vfDetailTime">Forecast comparison</h3>
+                  <div>
+                    <button type="button" data-camera="front" aria-pressed="true">Front</button>
+                    <button type="button" data-camera="wrist" aria-pressed="false">Wrist</button>
+                    <button type="button" id="vfClose" aria-label="Close comparison">×</button>
+                  </div>
+                </header>
+                <div class="vf-details">
+                  <figure><figcaption id="vfForecastSource">WM forecast</figcaption><canvas role="img" aria-label="Predicted frame" width="544" height="392"></canvas></figure>
+                  <figure><figcaption>Recorded frame</figcaption><canvas role="img" aria-label="Actual camera frame" width="544" height="392"></canvas></figure>
+                </div>
+                <footer>
+                  <button type="button" id="vfPrev">← Previous</button>
+                  <span id="vfDetailIndex" aria-live="polite"></span>
+                  <button type="button" id="vfNext">Next →</button>
+                </footer>
+              </article>
+            </dialog>
+            <p class="film-status" role="status" hidden>Video unavailable. Press play to retry.</p>
           </div>
 
           <div class="as" id="vfStrip" data-mode="wm" role="img" aria-label="Alignment strip from observation time through the inference window to the execution boundary">
@@ -251,19 +305,8 @@
           </div>
 
           <div class="vf-foot">
-            <div class="vf-steps">
-              <button class="icon-btn" type="button" id="vfPlay" data-state="paused" aria-label="Play the step sequence">
-                <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.8v12.4a.8.8 0 0 0 1.2.7l9.8-6.2a.8.8 0 0 0 0-1.4L9.7 5.1a.8.8 0 0 0-1.2.7Z" fill="currentColor"/></svg>
-                <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="3.8" height="14" rx="1" fill="currentColor"/><rect x="13.7" y="5" width="3.8" height="14" rx="1" fill="currentColor"/></svg>
-              </button>
-              <ol aria-label="Rollout step">
-                <li><button type="button" data-step="1" aria-current="step"><span>Step </span><b>1</b></button></li>
-                <li><button type="button" data-step="2"><span>Step </span><b>2</b></button></li>
-                <li><button type="button" data-step="3"><span>Step </span><b>3</b></button></li>
-                <li><button type="button" data-step="4"><span>Step </span><b>4</b></button></li>
-              </ol>
-            </div>
-            <p class="vf-verdict" id="vfVerdict" aria-live="polite">WM4VLA forecasts both camera views at the next chunk boundary and pairs them with the propagated robot state.</p>
+            <p class="vf-verdict" id="vfVerdict" aria-live="polite"></p>
+            <span id="vfSource" class="vf-source">Synchronized views · 30 fps</span>
           </div>
         </div>
 
@@ -311,6 +354,57 @@
           <h2 class="h2" id="cp-title">Forecasting accuracy and speed are tightly coupled.</h2>
           <p class="lede">Because world-model forecasting precedes VLA inference in the execution-aligned schedule, every millisecond of world-model latency extends the required forecast horizon <span class="m">h</span> and makes accurate prediction harder.</p>
         </header>
+
+        <figure id="execution-replay" class="ep198-figure">
+          <div class="ep-motion" tabindex="0" role="group" aria-label="Execution-aligned inference" aria-describedby="ep-help" aria-keyshortcuts="Space ArrowLeft ArrowRight M F">
+            <span id="ep-help" class="sr-only">Click or press Space to pause and resume. Use the arrow keys to step, M for music and F for full screen.</span>
+            <div class="ep-layout">
+              <div class="ep-time">
+                <div class="ep-tick"><i>t<sub>1</sub></i><span></span></div>
+                <div class="ep-tick"><i>t<sub>2</sub></i><span></span></div>
+                <div class="ep-tick"><i>t<sub>3</sub></i><span></span></div>
+                <div class="ep-elapsed"></div><div class="ep-future"></div>
+                <div class="ep-cursor ep-beacon"></div>
+              </div>
+              <div class="ep-columns">
+                <section class="ep-step" aria-label="First action chunk">
+                  <div class="ep-execution">
+                    <div class="ep-chunk"><span class="ep-beacon"></span>CHUNK <span class="ep-number"></span></div>
+                    <div class="ep-heading"><span></span><span></span></div>
+                    <div class="ep-progress" aria-hidden="true"></div>
+                    <span class="ep-seconds"></span>
+                    <div class="ep-wait"><span></span>Waiting for forecast</div>
+                    <div class="ep-window ep-camera"><img alt="Robot executing on the conveyor"><img alt=""></div>
+                    <div class="ep-running"></div>
+                  </div>
+                  <div class="ep-horizon">Forecast horizon <i>h</i><span>= 8 steps</span></div>
+                  <div class="ep-observation">
+                    <span class="ep-label">Observation</span>
+                    <i>o<sub>t<sub>2</sub>−h</sub></i><span class="ep-lag">−100 ms</span>
+                    <div class="ep-window ep-input"><img alt="Input observation"><span class="ep-id"></span></div>
+                  </div>
+                  <div class="ep-prefix">Action prefix <i>M<sub>t<sub>2</sub>,h</sub></i><div class="ep-bars" aria-hidden="true"></div></div>
+                  <div class="ep-branch"></div>
+                  <div class="ep-wm">World Model</div>
+                  <div class="ep-solving"></div>
+                  <div class="ep-forecast">
+                    <span>Predicted <i class="ep-hat">o<sub>t<sub>2</sub></sub></i></span>
+                    <div class="ep-window ep-result"><img alt="World model forecast"><span class="ep-scan"></span></div>
+                  </div>
+                  <div class="ep-state">State <i class="ep-tilde">s<sub>t<sub>2</sub></sub></i></div>
+                  <div class="ep-vla">VLA</div>
+                  <div class="ep-action">Action <i>U<sub>t<sub>2</sub></sub></i><div class="ep-bars" aria-hidden="true"></div></div>
+                  <svg class="ep-links" viewBox="0 0 898 1080" aria-hidden="true" fill="none"></svg>
+                  <div class="ep-ready ep-beacon"></div>
+                </section>
+              </div>
+              <div class="ep-tracer"><span class="ep-beacon"></span></div>
+              <div class="ep-window ep-handoff"><img alt="Forecast handed off to the next chunk"></div>
+            </div>
+            <button class="ep-retry" hidden type="button">Retry animation</button>
+          </div>
+          <figcaption><b>Figure 2 · Execution-aligned inference.</b> While the robot executes one action chunk, the world model forecasts the next starting image and the VLA plans the next chunk. This teleoperation replay uses offline predictions and illustrative timing.</figcaption>
+        </figure>
 
         <div class="part-head rv">
           <p class="part-k">Part A · End-to-End Acceleration Scheme</p>
@@ -420,6 +514,40 @@
                   <button type="button" data-h="6" aria-pressed="false">6</button>
                 </div>
                 <p class="dit-map"><span class="m">(o<sub>t−h</sub>, M<sub>t,h</sub>, <span class="bar">h</span>, x) → ô<sub>t</sub></span></p>
+              </div>
+
+              <div class="film horizon-film" id="hFilm">
+                <video class="film-stream" muted playsinline loop preload="none" aria-hidden="true"></video>
+                <div class="film-surface">
+                  <figure>
+                    <figcaption><span><b id="hInputName">Input</b> <i id="hInputT">t − 3</i></span><small id="hInputId"></small></figcaption>
+                    <canvas id="hSource" width="384" height="256" role="img" aria-label="Recorded observation"></canvas>
+                  </figure>
+                  <figure>
+                    <figcaption><span><b>Forecast</b> <i>t</i></span><small id="hOutputId"></small></figcaption>
+                    <canvas id="hForecast" width="384" height="256" role="img" aria-label="World model forecast at the selected horizon"></canvas>
+                  </figure>
+                </div>
+                <div class="film-controls" role="group" aria-label="forecast playback">
+              <button type="button" class="film-toggle icon-btn" aria-label="Play"></button>
+              <span class="film-time">0:00 / 0:00</span>
+              <input class="film-position" type="range" min="0" max="1000" value="0" aria-label="Seek within forecast"/>
+              <select class="film-speed" aria-label="forecast playback speed">
+                <option value="0.25">0.25×</option>
+                <option value="0.5">0.5×</option>
+                <option value="1">1×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2×</option>
+              </select>
+              <button type="button" class="film-expand icon-btn" aria-label="Full screen">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M9 21H3v-6m12 6h6v-6"/></svg>
+              </button>
+            </div>
+            <p class="film-status" role="status" hidden>Video unavailable. Press play to retry.</p>
+                <div class="h-context">
+                  <span>EP121 · Offline prediction · 20 Hz</span>
+                  <button id="hActual" class="text-btn" type="button" aria-pressed="false">Show ground truth</button>
+                </div>
               </div>
 
               <div class="dit-plate" id="ditPlate">
@@ -1013,7 +1141,10 @@
 
   <script src="js/common.js"></script>
   <script src="js/hero-scene.js"></script>
+  <script src="js/video-demos.js"></script>
   <script src="js/fig-viewfinder.js"></script>
+  <script src="assets/ep198/timeline.js"></script>
+  <script src="js/fig-execution.js"></script>
   <script src="js/fig-coupling.js"></script>
   <script src="js/fig-dit.js"></script>
   <script src="js/fig-modularity.js"></script>
