@@ -160,8 +160,6 @@
     crop(forecast, h + 5);
     if (thumb.src) crop(thumb.src, h - 1);
     if (thumb.tgt) crop(thumb.tgt, h + 5);
-    $('#hInputId').textContent = 'F' + (120 + tick - (actual ? 0 : h));
-    $('#hOutputId').textContent = 'F' + (120 + tick);
     pair.dataset.frame = 120 + tick;
     pair.dataset.h = h;
   }

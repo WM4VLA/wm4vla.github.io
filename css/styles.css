@@ -1355,14 +1355,11 @@ details.more[open] > .more-body { animation: panelIn .42s var(--spring) both; }
 .ep-result { top:38px; height:118px; --stroke:var(--sea); }
 .ep-window[data-photo] { outline:1.5px solid var(--stroke,transparent); }
 [data-solving] .ep-window[data-photo] { outline-width:3px; }
-.ep-window[data-empty]::after { content:attr(data-empty); display:grid; place-items:center; position:absolute; inset:0; color:var(--muted); font:550 20px/1 var(--mono); letter-spacing:.4px; }
 .ep-window[data-empty]::before {
   position:absolute; inset:15px; content:""; border:2px solid #b6c8d6;
   mask:linear-gradient(to right,#000 14px,transparent 14px calc(100% - 14px),#000 0) top/100% 14px no-repeat,
        linear-gradient(to right,#000 14px,transparent 14px calc(100% - 14px),#000 0) bottom/100% 14px no-repeat;
 }
-.ep-id { left:8px; bottom:6px; width:82px; height:28px; background:#031a30ce; color:white; font:550 18px/28px var(--mono); text-align:center; letter-spacing:0; border-radius:5px; }
-[data-empty] .ep-id { display:none; }
 .ep-branch { left:161px; top:625px; width:3px; height:24px; background:currentColor; color:#cbd7e3; }
 [data-state="current"] .ep-branch { color:#7992aa; }
 [data-seen] .ep-branch { width:4px; color:var(--sea); }
@@ -1425,7 +1422,6 @@ details.more[open] > .more-body { animation: panelIn .42s var(--spring) both; }
 .horizon-film figcaption i { font: italic 500 17px/1 var(--math); margin-left: 4px; }
 .horizon-film figcaption b { font-weight: 650; }
 .horizon-film figure + figure figcaption { color: var(--deep); }
-.horizon-film small { font: 500 11px/1 var(--mono); letter-spacing: .03em; color: var(--ink-3); }
 .horizon-film canvas { display: block; width: 100%; height: auto; border-radius: 12px; background: #edf2f8; }
 .horizon-film #hForecast { box-shadow: 0 0 0 2px #2683e8; }
 .h-context { font-size: 13px; color: var(--ink-3); margin-top: 10px; flex-wrap: wrap; }
@@ -1450,7 +1446,6 @@ details.more[open] > .more-body { animation: panelIn .42s var(--spring) both; }
   .film-expand { width: 28px; }
   .horizon-film figcaption { font-size: 13px; }
   .horizon-film figcaption i { font-size: 13px; margin-left: 2px; }
-  .horizon-film small { font-size: 10px; }
   .horizon-film canvas { border-radius: 8px; }
   .h-context, #hActual { font-size: 11px; }
   #hActual { padding-inline: 9px; }

@@ -9,7 +9,6 @@
   const find = (selector, parent = root) => parent.querySelector(selector);
   const many = (selector, parent = root) => Array.from(parent.querySelectorAll(selector));
   const pad = (n, digits = 2) => String(n).padStart(digits, '0');
-  const frameName = n => 'F' + pad(n, 3);
   const seconds = t => pad(Math.floor(t / 20)) + '.' + pad(t % 20 * 5) + ' s';
   const clamp = x => Math.max(0, Math.min(1, x));
   const mix = (a, b, p) => a + (b - a) * p;
@@ -98,13 +97,14 @@
     }
     img.style.transform = 'matrix(' + [sx,0,0,sy,-(ox+x*rx)*sx,-(oy+y*ry)*sy].join(',') + ')';
   }
+  // A waiting box carries no text. The stylesheet draws its viewfinder corners.
   function snapshot(box, key, t, w, h) {
-    if (box.dataset.photo === key || (!key && box.dataset.empty === frameName(t))) return;
+    if (box.dataset.photo === key || (!key && 'empty' in box.dataset)) return;
     const img = box.firstElementChild;
     img.hidden = !key;
     if (!key) {
       delete box.dataset.photo;
-      box.dataset.empty = frameName(t);
+      box.dataset.empty = '';
       return;
     }
     delete box.dataset.empty;
@@ -179,7 +179,7 @@
     const $ = s => find(s,el);
     const number = $('.ep-number'), heading = many('.ep-heading span',el), secondsEl = $('.ep-seconds');
     const photo = $('.ep-camera'), wait = $('.ep-wait'), progress = $('.ep-running');
-    const observed = $('.ep-input'), label = $('.ep-label'), id = $('.ep-id');
+    const observed = $('.ep-input'), label = $('.ep-label');
     const predicted = $('.ep-result'), scan = $('.ep-scan'), solving = $('.ep-solving');
     const ready = $('.ep-ready'), lines = $('.ep-links');
     const execution = bars($('.ep-progress'),16), prefix = bars($('.ep-prefix .ep-bars'),8);
@@ -243,7 +243,6 @@
       progress.style.width = (current ? 575*amount : 0)+'px';
 
       text(label,early ? 'Earlier' : 'Observation');
-      text(id,frameName(target-(early?10:8)));
       snapshot(observed,h<-.25 ? null : n+(early?'-00_lag2':'-01_input'),target-8,263,119);
       prefix(h);
       const solverStep = Math.min(7,Math.floor(h*7/.29+1e-6));

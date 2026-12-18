@@ -42,7 +42,6 @@ const navy='#132e48',dark='#18344e',pale='#eff4f9',sub='#48627a',faint='#7c92a6'
  sea='#08734f',mint='#e1f7eb',jade='#10af7b',blue='#095ba9',sky='#e1f1ff',azure='#2183db',paper='#fcfdff',white='#ffffff';
 const sx=62,stepW=898,bar=130,execTop=153,foot=438;
 const sec=t=>zero(Math.floor(t/20))+'.'+zero(t%20*5)+' s';
-const name=t=>'F'+zero(t,3);
 function fontMath(txt,x,y,size,c,align='left'){
  ctx.font='italic 500 '+size+'px STIX';ctx.textAlign=align;ctx.textBaseline='alphabetic';ctx.fillStyle=c;ctx.letterSpacing='0px';ctx.fillText(txt,x,y);return ctx.measureText(txt).width
 }
@@ -132,7 +131,7 @@ function display(im,t,x,y,w,h){
     if(b)layer(k,()=>crop(b,region,x,y,w,h))
  })
 }
-function boxPicture(pic,reg,x,y,w,h,c,level,empty){
+function boxPicture(pic,reg,x,y,w,h,c,level){
  panel(x,y,w,h,'#f1f5f8','#d3dee7',10,1.7);
  if(pic){
   clipped(x,y,w,h,10,()=>crop(pic,reg,x,y,w,h));
@@ -142,7 +141,6 @@ function boxPicture(pic,reg,x,y,w,h,c,level,empty){
     const cx=x+(j%2)*(w-32)+16,cy=y+(j>>1)*(h-32)+16;
     poly([[cx+(j%2?-13:13),cy],[cx,cy],[cx,cy+(j>>1?-13:13)]],'#b6c8d6',2.2)
   }
-  label(empty,x+w/2,y+h/2+6,20,faint,'center',.4)
  }
 }
 function barBlocks(x,y,w,h,progress,color){
@@ -249,11 +247,7 @@ function stage(s,n,j){
  string(early?'Earlier':'Observation',obsX,493,27,obsColor,685);
  if(early)label('−100 ms',obsX+obsW,493,21,obsColor,'right',0);
  else sym('o',j+1,obsX+178,492,obsColor,31,'',true);
- boxPicture(sig,roi(t-8),obsX,obsY,obsW,obsH,seen?'#557189':'#cd8523',start,name(t-8));
- if(sig){
-   rect(obsX+8,obsY+obsH-34,82,28,'#031a30ce',5);
-   label(name(early?t-10:t-8),obsX+49,obsY+obsH-13,18,white,'center',0)
- }
+ boxPicture(sig,roi(t-8),obsX,obsY,obsW,obsH,seen?'#557189':'#cd8523',start);
  // Current prefix and observation converge at the green WM.
  const branch=163;
  wire([[0,649],[337,649]],sea,ramp(h,-.01,.095),active);
@@ -274,7 +268,7 @@ function stage(s,n,j){
  chip(338,613,273,68,'World Model',sea,mint,start,(!active||(!seen&&!past)));
  wire([[474,682],[474,705]],sea,ramp(h,.07,.13),active);
  const predX=339,predY=743,predW=272,predH=118;
- boxPicture(wmImage,roi(t),predX,predY,predW,predH,sea,start,name(t));
+ boxPicture(wmImage,roi(t),predX,predY,predW,predH,sea,start);
  if(start){
   pendingBar(345,600,256,5,ramp(h,0,.35),jade);
   const f=ramp(h,.09,.34);
