@@ -1577,10 +1577,12 @@ details.more[open] > .more-body { animation: panelIn .42s var(--spring) both; }
  #vf[data-mode="wm"] .vf-ahead {width:36%}
 }
 
-/* ───────── Overview film: full-bleed key art, one hairline, one Play button ─────────
-   The poster is 1280 px key art (video-builder, POSTER). The disc and the chip are sized from the
-   width of the stage, so they keep their place on the picture at every width: 92 px disc, 26 px
-   insets and a 34 px chip on the 1280 px poster. */
+/* ───────── Overview film: pure black key art, one hairline, one Play button ─────────
+   The poster is 1280 x 720 key art (video-builder, POSTER). Its lockup, its lit plane and the Play
+   disc share one vertical axis. The disc sits in the black pocket between the pills and the stream:
+   --play-x and --play-y are POSTER.play.x / w and POSTER.play.y / h. The disc, its ring and the chip
+   are sized from the width of the stage, so they keep their place at every width: a 72 px disc with
+   a 9 px ring, 26 px insets and a 34 px chip on the 1280 px poster. */
 .film-sec { padding-top: 0; }
 main > .sec.film-sec::before, main > .sec.film-sec::after { display: none; }
 .film-head { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: end; gap: 14px clamp(28px, 5vw, 80px); margin-bottom: clamp(24px, 3vw, 40px); }
@@ -1589,21 +1591,25 @@ main > .sec.film-sec::before, main > .sec.film-sec::after { display: none; }
 @media (max-width: 860px) { .film-head { grid-template-columns: 1fr; } .film-lede { justify-self: start; } }
 
 .cinema { margin: 0; }
-.cinema-stage { position: relative; aspect-ratio: 16 / 9; overflow: hidden; isolation: isolate; container: cinema / inline-size; border-radius: clamp(14px, 2vw, 26px); background: #000000; box-shadow: 0 22px 44px -34px rgba(0, 0, 0, .5); }
+.cinema-stage { --play-x: 50%; --play-y: 65.556%; position: relative; aspect-ratio: 16 / 9; overflow: hidden; isolation: isolate; container: cinema / inline-size; border-radius: clamp(14px, 2vw, 26px); background: #000000; box-shadow: 0 22px 44px -34px rgba(0, 0, 0, .5); }
 @supports not (aspect-ratio: 16 / 9) { .cinema-stage { height: 0; padding-top: 56.25%; } }
 /* The hairline sits above the picture so the frame edge stays one device-crisp line on any footage. */
 .cinema-stage::after { content: ""; position: absolute; inset: 0; z-index: 4; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); pointer-events: none; }
 .cinema-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000000; }
 .cinema-video:focus-visible { outline: 2px solid #fff; outline-offset: -5px; }
 .cinema-poster, .cinema-chip { display: none; }
-.cinema.is-enhanced .cinema-poster { display: block; position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; background: #05070a; pointer-events: none; transition: opacity .6s var(--ease), transform .9s var(--ease), visibility 0s linear 0s; }
+.cinema.is-enhanced .cinema-poster { display: block; position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; background: #000000; pointer-events: none; transition: opacity .6s var(--ease), transform .9s var(--ease), visibility 0s linear 0s; }
 .cinema.is-enhanced[data-state="playing"] .cinema-poster { opacity: 0; visibility: hidden; transform: scale(1.015); transition: opacity .6s var(--ease), transform .9s var(--ease), visibility 0s linear .6s; }
-.cinema-play { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; width: 100%; height: 100%; border-radius: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cinema-play { position: absolute; inset: 0; z-index: 2; display: block; width: 100%; height: 100%; border-radius: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .cinema-play:focus-visible { outline: 2px solid #fff; outline-offset: -7px; border-radius: clamp(8px, 1.5vw, 20px); }
-/* Dark glass disc with a crisp white ring and a second hairline ring around it. No glow. */
-.cinema-disc { position: relative; display: grid; place-items: center; width: clamp(60px, 6.2vw, 84px); height: clamp(60px, 6.2vw, 84px); border-radius: 50%; color: #fff; background: linear-gradient(180deg, rgba(34, 38, 46, .66), rgba(6, 8, 11, .82)); border: 1.5px solid rgba(255, 255, 255, .78); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), inset 0 -1px 0 rgba(0, 0, 0, .5), 0 0 0 1px rgba(3, 5, 8, .34); -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%); transition: transform .32s var(--spring), border-color .25s ease, background-color .25s ease, opacity .3s ease; }
+/* Dark glass disc with a crisp white ring and a second hairline ring around it. No glow. The whole
+   stage is the button. The disc is centred on (--play-x, --play-y) by its own half size, which
+   leaves transform free for the hover scale. */
+.cinema-disc { --disc: clamp(30px, 4.6vw, 72px); --ring: calc(-1 * clamp(4px, .575vw, 9px)); position: absolute; left: var(--play-x); top: var(--play-y); display: grid; place-items: center; width: var(--disc); height: var(--disc); margin: calc(var(--disc) / -2) 0 0 calc(var(--disc) / -2); border-radius: 50%; color: #fff; background: linear-gradient(180deg, rgba(34, 38, 46, .66), rgba(6, 8, 11, .82)); border: 1.5px solid rgba(255, 255, 255, .78); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), inset 0 -1px 0 rgba(0, 0, 0, .5), 0 0 0 1px rgba(3, 5, 8, .34); -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%); transition: transform .32s var(--spring), border-color .25s ease, background-color .25s ease, opacity .3s ease; }
 .cinema-disc::before { content: ""; position: absolute; inset: var(--ring, -9px); border-radius: 50%; border: 1px solid rgba(255, 255, 255, .24); transition: inset .32s var(--spring), border-color .25s ease; }
-.cinema-disc svg { width: 38%; height: 38%; margin-left: 5%; transition: opacity .25s ease; }
+/* The centroid of the rounded triangle lies 0.52 of its 24 units right of the middle of its box.
+   The shift puts the centroid, not the box, on the centre of the disc. */
+.cinema-disc svg { width: 38%; height: 38%; transform: translateX(-2.17%); transition: opacity .25s ease; }
 .cinema-play:hover .cinema-disc { transform: scale(1.06); border-color: #fff; }
 .cinema-play:hover .cinema-disc::before { inset: calc(var(--ring, -9px) - 3px); border-color: rgba(255, 255, 255, .44); }
 .cinema-play:active .cinema-disc { transform: scale(.96); }
@@ -1614,10 +1620,12 @@ main > .sec.film-sec::before, main > .sec.film-sec::after { display: none; }
 .cinema-chip span + span::before { content: ""; display: inline-block; width: 3px; height: 3px; margin: 0 .8em; border-radius: 50%; background: rgba(255, 255, 255, .5); vertical-align: middle; }
 .cinema.is-enhanced[data-state="playing"] .cinema-chip { opacity: 0; }
 @supports (width: 1cqw) {
-  .cinema-disc { --ring: calc(-1 * clamp(5px, .76cqw, 10px)); width: clamp(38px, 7.1875cqw, 92px); height: clamp(38px, 7.1875cqw, 92px); }
+  .cinema-disc { --disc: clamp(30px, 5.625cqw, 72px); --ring: calc(-1 * clamp(4px, .703cqw, 9px)); }
   .cinema.is-enhanced .cinema-chip { left: clamp(10px, 2.03cqw, 26px); bottom: clamp(10px, 2.03cqw, 26px); height: clamp(26px, 2.66cqw, 34px); padding: 0 clamp(10px, 1.1cqw, 14px); font-size: clamp(9px, .9375cqw, 12px); }
-  /* On a narrow stage the chip would reach the overlay on the ball. The section heading already names the film. */
+  /* On a narrow stage the chip would reach the stream. The section heading already names the film. */
   @container cinema (max-width: 700px) { .cinema.is-enhanced .cinema-chip { display: none; } }
+  /* On a phone the pocket is about 50 px tall. The disc keeps its 30 px and drops the outer ring. */
+  @container cinema (max-width: 480px) { .cinema[data-state="idle"] .cinema-disc::before { display: none; } }
 }
 .cinema-note { position: absolute; left: 50%; top: clamp(12px, 2vw, 26px); z-index: 5; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 10px 16px; border-radius: 18px; font-size: 14px; line-height: 1.4; text-align: center; color: #fff; background: rgba(22, 24, 29, .94); border: 1px solid rgba(255, 255, 255, .18); }
 .cinema-note a { color: #9fd0ff; text-underline-offset: 3px; }
